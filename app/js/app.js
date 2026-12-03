@@ -5,7 +5,8 @@ import {matnTextHTML, matnUnitTextHTML, versePartsHTML} from './matn-format.js';
 import {phoneticCorpus,phoneticUnit,unitPhonetic} from './transliteration.js';
 import {createProgramWizard} from './program-wizard.js';
 import { createOfflineStore } from "./offline-cache.js";
-import { ReviewPageCursor, readingPlace } from "./review-continuation.js";
+import { readingPlace } from "./review-continuation.js";
+import { recitationReveal } from "./recitation-tracker.js";
 import { wordVoice } from "./quran-audio-sync.js";
 import {
   quranReadingMode,
@@ -53,6 +54,7 @@ import {
   firstDayPlan,
   orderedLessonSteps,
   lessonCheckpoint,
+  reopenEarlyLesson,
   restoreLesson,
   confirmedLessonUnits,
   remainingSurahVerses,
@@ -129,8 +131,6 @@ import { PLAYBACK_SPEEDS, speedLabel } from "./playback-speed.js";
 import { AlignmentClient } from "./alignment-client.js";
 import { wordHidden } from "./word-display.js";
 import { Recognition } from "./recognition.js";
-import { nextReadingWord, readingReachedEnd, readingTrail } from "./reading-position.js";
-import { bindReaderChrome, resetReaderChrome } from "./reader-chrome.js";
 import * as audio from "./audio.js";
 import {
   starsFor,
@@ -362,7 +362,12 @@ function quranCircuitPlan(programme, date) {
   const monthlyReview = monthlyFits ? monthly : null;
   const monthlyWords = monthlyReview ? new Set(monthlyCoverage.flatMap(p => p.words)) : null;
   const pages = monthlyWords ? scheduled.filter(p => !p.circuit.startsWith("entretien") || !p.words.every(word => monthlyWords.has(word))) : scheduled;
-  return {fresh, recent:pages.filter(p => !p.circuit.startsWith("entretien")),
+  const reviewDuration = pages.reduce((sum,p) => sum + minutes * pageWeight(p) * p.repetitions,0)
+    + (monthlyReview ? monthlyCoverage.reduce((sum,p) => sum + minutes * pageWeight(p),0) : 0)
+    + (milestoneStep.length ? pageCoverage(milestoneStep[0].ids,pageIndex,resolveQuran)
+        .reduce((sum,p) => sum + minutes * pageWeight(p),0) : 0)
+    + limited.remaining - exerciseBudget;
+  return {fresh, reviewDuration, recent:pages.filter(p => !p.circuit.startsWith("entretien")),
     revision:[...pages.filter(p => p.circuit.startsWith("entretien")), ...(monthlyReview ? [{...monthlyReview, afterLearning:true}] : []), ...milestoneStep, ...extras],
     advice, returning, forecast, estimate:limited.estimate, budget, minutes, milestone, longerCycle, optionalWhole: monthly && !monthlyFits ? monthly : null};
 }
@@ -502,7 +507,7 @@ function readerSheets() {
     units,
   }));
 }
-let layoutObserver;
+let layoutObserver, jumpInVerseBook;
 const systemAppearance = matchMedia("(prefers-color-scheme: dark)");
 function applyAppearance() {
   const preference = db.settings.appearance;
@@ -573,11 +578,11 @@ function render() {
     view === "reader" && printedLearning(),
   );
   layoutObserver?.disconnect();
-  root.innerHTML = `<div class="shell ${view === "reader" ? "reading" : bookStudy ? "book-study" : wizardOpen ? "wizard-shell" : `app-screen view-${view}`}">${view !== "reader" && !bookStudy && !wizardOpen ? masthead() : ""}${view === "home" ? home() : view === "finish-surah" ? finishSurahPage() : view === "library" ? library() : view === "map" ? mapView() : view === "programs" ? programs() : view === "new" ? newProgram() : view === "books" ? books.render() : view === "reader" ? readerView() : settings()}</div>${view !== "reader" && !bookStudy && !wizardOpen ? nav() : ""}`;
+  root.innerHTML = `<div class="shell ${view === "reader" ? (currentCorpus() === "quran" && !simpleLearning() ? "reading quran-reader" : "reading") : bookStudy ? "book-study" : wizardOpen ? "wizard-shell" : `app-screen view-${view}`}">${view !== "reader" && !bookStudy && !wizardOpen ? masthead() : ""}${view === "home" ? home() : view === "finish-surah" ? finishSurahPage() : view === "library" ? library() : view === "map" ? mapView() : view === "programs" ? programs() : view === "new" ? newProgram() : view === "books" ? books.render() : view === "reader" ? readerView() : settings()}</div>${view !== "reader" && !bookStudy && !wizardOpen ? nav() : ""}`;
   if (view === "new") guide().mountPicker();
   const nextVerseScroll = root.querySelector('.quran-verse-scroll');
   if (nextVerseScroll && !session) {
-    mountVerseBook(nextVerseScroll, {
+    jumpInVerseBook = mountVerseBook(nextVerseScroll, {
       sections: corpora.quran.sections,
       resolve: (id) => findUnit('quran', id),
       anchorId: reader.anchorId,
@@ -586,10 +591,12 @@ function render() {
       tajweed: tajweedData,
       playback: () => ({ wordPlaying: playingWord, printedPlaying: playingPrintedWord }),
       onVerse: updateBookReadingPlace,
+      afterScroll: refreshRecitationWords,
     }, esc);
   } else if (verseKey && nextVerseScroll?.querySelector('[data-verse-key]')?.dataset.verseKey === verseKey) {
     nextVerseScroll.scrollTop = verseTop;
   }
+  if (nextVerseScroll) refreshRecitationWords();
   formScroll.forEach(({ selector, top }) => {
     const el = root.querySelector(selector);
     if (el) el.scrollTop = top;
@@ -625,18 +632,9 @@ function render() {
     openSpeed();
     if (speedFocused) document.querySelector("#playback-speed")?.focus();
   }
-  if (view === "reader")
-    bindReaderChrome(root, {
-      enabled:
-        currentCorpus() === "quran" &&
-        Boolean(root.querySelector(".reader-head")) &&
-        !voice.error,
-    });
-  else resetReaderChrome();
   if (view === "reader") {
     const stage = document.querySelector("#reader-stage");
-    // The printed pages only depend on the width: a taller stage (bars hidden) keeps them.
-    let mushafWidth = null;
+    let mountedWidth;
     const mount = () => {
       if (view !== "reader" || !stage.isConnected) return;
       const next = { width: stage.clientWidth, height: stage.clientHeight },
@@ -653,29 +651,26 @@ function render() {
         } else fitMatn();
         return;
       }
-      if (verseMode()) return;
-      if (mushafWidth !== null && Math.abs(next.width - mushafWidth) <= 5) return;
-      mushafWidth = next.width;
+      if (verseMode() || mountedWidth === next.width) return;
+      mountedWidth = next.width;
       const sheets = readerSheets(),
         sheet = sheets[Math.min(reader.sheet || 0, sheets.length - 1)];
       mountMushaf({
         units: session ? currentUnits() : corpora.quran.sections.flatMap(s=>s.units),
         hidden: isHidden(),
         fullPage: true,
-        revealRecognized: recognitionAvailable(
-          currentCorpus(),
-          session?.current,
-        ),
+        revealRecognized: revealRecognizedWords(),
         learning: learningAppearance(),
         playing,
         playingWord: playingPrintedWord,
         pageNumbers: session ? sheets.map(s=>s.page) : Array.from({length:604},(_,i)=>i+1),
         initialPage: sheet.page,
         scrollTop: Number(mushafPage)===sheet.page ? mushafTop : null,
-        onPage: (page)=>{const host=root.querySelector("#printed-mushaf");if(host)host.dataset.currentPage=page;if(session){const index=sheets.findIndex(s=>s.page===page);if(index>=0)reader.sheet=index;}else{if(!recognition.active){reader.page=page;const unit=pageUnits.find(u=>u.page===page);if(unit?.wordRefs[0])reader.sid=String(unit.wordRefs[0].s);if(db.freeReading?.page!==page){db.freeReading=readingPlace(reader,"quran");clearTimeout(freeReadingSaveTimer);freeReadingSaveTimer=setTimeout(stateSave,200);}}const title=root.querySelector(".reader-head h1"),subtitle=root.querySelector(".reader-head .small");if(title)title.textContent=section("quran",String(pageUnits.find(u=>u.page===page)?.wordRefs[0]?.s??reader.sid)).name;if(subtitle)subtitle.textContent=`Page ${page} · lecture libre`;const position=root.querySelector(".quran-page-position");if(position)position.textContent=`${page} / 604`;}},
-        statuses: statusesFor(session ? currentUnits() : corpora.quran.sections.flatMap(s=>s.units)),
+        onPage: (page)=>{const host=root.querySelector("#printed-mushaf");if(host)host.dataset.currentPage=page;if(session){const index=sheets.findIndex(s=>s.page===page);if(index>=0)reader.sheet=index;updateReviewLocation(page);}else{if(!voiceBusy()){reader.page=page;const unit=pageUnits.find(u=>u.page===page);if(unit?.wordRefs[0])reader.sid=String(unit.wordRefs[0].s);if(db.freeReading?.page!==page){db.freeReading=readingPlace(reader,"quran");clearTimeout(freeReadingSaveTimer);freeReadingSaveTimer=setTimeout(stateSave,200);}}const title=root.querySelector(".reader-head h1"),subtitle=root.querySelector(".reader-head .small");if(title)title.textContent=section("quran",reader.sid).name;if(subtitle)subtitle.textContent=`Page ${page} · lecture libre`;const position=root.querySelector(".quran-page-position");if(position)position.textContent=`${page} / 604`;}},
+        statuses: cues(),
         revealedAyahs: reader.revealedAyahs || [],
         onVerse: (id) => {
+          if (voiceBusy()) return;
           if (!session) {
             reader.anchorId = id;
             reader.sid = id.split(":")[0];
@@ -683,6 +678,9 @@ function render() {
           listen([findUnit("quran", id)]);
         },
       });
+      const ref = activeRecitationScope?.refs[voice.frontier];
+      if (ref && voiceBusy())
+        centerMushafVerse(`${ref.s}:${ref.a}`, activeRecitationScope.pages[voice.frontier], ref.w);
     };
     requestAnimationFrame(mount);
     layoutObserver = new ResizeObserver(() => requestAnimationFrame(mount));
@@ -727,14 +725,15 @@ function verseMode() {
     quranReadingMode(db.settings.quranReadingMode) === "verses"
   );
 }
-function updateBookReadingPlace(unit) {
-  if (!unit || session || recognition.active) return;
-  if (reader.anchorId === unit.id) return;
+function updateBookReadingPlace(unit, page = null) {
+  if (!unit || session || (voiceBusy() && !page)) return;
+  if (reader.anchorId === unit.id && (!page || reader.page === page)) return;
   const [sid, n] = unit.id.split(':');
   reader.sid = sid;
   reader.index = Number(n) - 1;
   reader.anchorId = unit.id;
-  if (!(unit.pages || [unit.page]).includes(reader.page)) reader.page = unit.page;
+  if (page) reader.page = page;
+  else if (!(unit.pages || [unit.page]).includes(reader.page)) reader.page = unit.page;
   db.freeReading = readingPlace(reader, 'quran');
   clearTimeout(freeReadingSaveTimer);
   freeReadingSaveTimer = setTimeout(stateSave, 200);
@@ -746,8 +745,7 @@ function updateBookReadingPlace(unit) {
   if (position) position.textContent = `${reader.page} / 604`;
 }
 function isHidden() {
-  if (verseMode()) return false;
-  return Boolean(reader.hidden && !reader.reveal);
+  return Boolean(reader.hidden && !reader.reveal && (!verseMode() || !simpleLearning()));
 }
 function lessonOptions() {
   return {
@@ -760,21 +758,6 @@ function lessonOptions() {
         currentUnits().every((u) => hasUnitAudio(currentCorpus(), u)),
     ),
   };
-}
-function statusesFor(units) {
-  const map = new Map();
-  let i = 0;
-  for (const u of currentUnits())
-    for (const w of u.wordRefs || [])
-      map.set(`${w.s}:${w.a}:${w.w}`, voice.result?.words[i++]);
-  const trail = session ? null : voice.trail;
-  return units.flatMap((u) =>
-    (u.wordRefs || []).map(
-      (w) =>
-        map.get(`${w.s}:${w.a}:${w.w}`) ||
-        trail?.get(`${w.s}:${w.a}:${w.w}`) || { word: w.text, status: "waiting" },
-    ),
-  );
 }
 function freshLabel(p) {
   const x = prog(p);
@@ -837,6 +820,15 @@ function plannedReviews(p) {
         label: "Révision quotidienne · tout l’acquis",
       }));
 }
+function dailyTimeLabel(p) {
+  if (p.corpus !== "quran" || p.memo.measure !== "line") return "";
+  const plan = prog(p);
+  const learning = plan.fresh.length ? Math.ceil(p.memo.pace * reviewRules.learningMinutesPerLine) : 0;
+  const review = Math.ceil(plan.reviewDuration || 0);
+  const parts = [learning && `${learning} min d’apprentissage`, review && `≈ ${review} min de révision`].filter(Boolean);
+  return parts.length ? `<p class="small muted">≈ ${learning + review} min au total · ${parts.join(" + ")}</p>` : "";
+}
+
 function dailySummary(p){if(p.endedEarlyOn===day())return 'Séance terminée pour aujourd’hui.';const x=prog(p),parts=[];if(plannedReviews(p).length)parts.push('Révisions du jour');if(x.fresh.length)parts.push(freshLabel(p));return parts.join(' · ')||'Ta séance t’attend.';}
 function reviewSummary(p) {
   const groups = plannedReviews(p);
@@ -895,11 +887,11 @@ function hasDailyWork(program) {
   return Boolean(fresh.length || recent.length || revision.length || savedProgramLesson(program));
 }
 function canContinueToday(program) {
-  return !program.paused && !program.archived && !hasDailyWork(program)
+  return !program.paused && !program.archived && program.endedEarlyOn !== day() && !hasDailyWork(program)
     && program.memo.queue.some(id => !program.memo.items[id]);
 }
 function finishSurahOffer(program) {
-  if (program.corpus !== "quran" || program.paused || program.archived || prog(program).fresh.length)
+  if (program.corpus !== "quran" || program.paused || program.archived || program.endedEarlyOn === day() || prog(program).fresh.length)
     return null;
   if (savedProgramLesson(program)) return null;
   return remainingSurahVerses(program.memo, corpora.quran.sections);
@@ -946,8 +938,8 @@ function home() {
     first = candidates[0],
     play = syncPlay(allItems);
   const main = first
-    ? `<section class="card today-card"><span class="tag">MA SÉANCE · ${first.kind === "book" ? "QUESTIONS-RÉPONSES" : esc(corpusName(corpora[first.programme.corpus]))}</span><h2>${esc(first.name)}</h2><p class="small muted">${first.kind === "book" ? questionSummary(first.review, first.fresh, first.waitingUntil) : `${esc(dailySummary(first.programme))}`}</p><button class="btn primary block" ${actionAttrs(first)}>${first.resume ? "Reprendre ma séance" : "Commencer ma séance"} ${icon("arrow")}</button></section>`
-    : `<section class="card today-card"><h2>${db.programs.length || books.hasPrograms() ? "C’est tout pour aujourd’hui." : "Que veux-tu faire ?"}</h2>${db.programs.length || books.hasPrograms() ? button("Mes programmes", "nav", "secondary block", 'data-view="programs"') : `<div class="first-choices">${choiceTile("Lire le Coran", "Le Mushaf, page par page", "book", "read-quran", "blue")}${choiceTile("Apprendre et réviser", "Un programme guidé, jour après jour", "layers", "nav", "gold", 'data-view="programs"')}</div>`}</section>`;
+    ? `<section class="card today-card"><span class="tag">MA SÉANCE · ${first.kind === "book" ? "QUESTIONS-RÉPONSES" : esc(corpusName(corpora[first.programme.corpus]))}</span><h2>${esc(first.name)}</h2><p class="small muted">${first.kind === "book" ? questionSummary(first.review, first.fresh, first.waitingUntil) : `${esc(dailySummary(first.programme))}`}</p>${first.kind === "memo" ? dailyTimeLabel(first.programme) : ""}<button class="btn primary block" ${actionAttrs(first)}>${first.resume ? "Reprendre ma séance" : "Commencer ma séance"} ${icon("arrow")}</button></section>`
+    : `<section class="card today-card"><h2>${db.programs.length || books.hasPrograms() ? "C’est tout pour aujourd’hui." : "Que veux-tu faire ?"}</h2>${db.programs.length || books.hasPrograms() ? button("Mes programmes", "nav", "secondary block", 'data-view="programs"') : `<div class="first-choices">${button("Lire le Coran", "read-quran", "primary block")}${button("Apprendre et réviser", "nav", "secondary block", 'data-view="programs"')}</div>`}</section>`;
   const bonus = db.programs.flatMap(program => {
     const offer = finishSurahOffer(program);
     if (!offer) {
@@ -1036,9 +1028,9 @@ function goalItems(play, allItems, candidates) {
       current: current && itemKey(current) === key,
       resume: p.resume,
       tag: book ? "Questions-réponses" : corpusName(corpora[p.programme.corpus]),
-      summary: done ? "Séance du jour terminée" : stopped ? "Séance arrêtée pour aujourd’hui · reprends demain" : book ? questionSummary(p.review, p.fresh, p.waitingUntil) : dailySummary(p.programme),
+      summary: done ? "Séance du jour terminée" : stopped ? "Séance arrêtée · progression enregistrée" : book ? questionSummary(p.review, p.fresh, p.waitingUntil) : dailySummary(p.programme),
       icon: book || p.programme.corpus === "quran" ? "book" : "layers",
-      attrs: actionAttrs(p),
+      attrs: stopped ? `data-action="resume-today" data-id="${esc(p.id)}"` : actionAttrs(p),
       // Every finished programme can go further today: more lessons, the end of a surah, or free book practice.
       extra: !done ? null : book
         ? { label: "Continuer aujourd’hui", attrs: `data-book-action="practice" data-id="${esc(p.id)}"` }
@@ -1092,25 +1084,33 @@ function revisionDetails(programme) {
     ${plan.optionalWhole ? button("Réciter la sourate entière en plus","optional-whole-review","secondary block",attrs) : ""}
     ${button("Carte de solidité","open-solidity","text",attrs)}
     <dialog class="reader-menu solidity-dialog" id="solidity-${esc(programme.id)}">
-      <div class="spread"><h2>Carte de solidité</h2>${button("×","close-solidity","icon-btn",'aria-label="Fermer"')}</div>
-      <p class="small">Ancrage · Liaison · Entretien · Réparation</p>
-      ${solidityGrid(programme,esc)}
+      <header class="spread solidity-header"><h2>Carte de solidité</h2>${button("×","close-solidity","icon-btn",'aria-label="Fermer"')}</header>
+      <div class="solidity-content">
+        <p class="small">Pages de ${esc(programme.name)}</p>
+        <div class="solidity-legend">${[["","À apprendre"],["ancrage","Ancrage"],["liaison","Liaison"],["entretien","Entretien"],["reparation","Réparation"]].map(([state,label]) =>
+          `<span><i class="solidity-cell ${state}" aria-hidden="true"></i>${label}</span>`).join("")}</div>
+        ${solidityGrid(programme,esc,pageIndex.length,pageCoverage(programme.memo.units,pageIndex,resolveQuran).map(p=>p.page))}
+      </div>
+    </dialog>
+    <details class="similar-verse-tools"><summary>Versets similaires</summary>
       <form class="similar-verse-form form-card">
         <input type="hidden" name="programme" value="${esc(programme.id)}">
-        <h3>Associer deux versets similaires</h3>
         <div class="two-fields"><label>Premier verset<input name="first" placeholder="80:1" required></label><label>Second verset<input name="second" placeholder="81:1" required></label></div>
         <button type="submit" class="btn secondary">Associer les versets</button>
       </form>
-    </dialog>`;
+    </details>`;
 }
 
 function programCard(p) {
+  const stopped = !p.paused && !p.archived && p.endedEarlyOn === day();
   const extra = canContinueToday(p);
   const canStart = !p.archived && hasDailyWork(p);
-  const start = extra
+  const start = stopped
+    ? button("Reprendre aujourd’hui " + icon("arrow"), "resume-today", "primary compact", `data-id="${esc(p.id)}"`)
+    : extra
     ? button("Continuer aujourd’hui " + icon("arrow"), "start-extra-lesson", "primary compact", `data-id="${esc(p.id)}"`)
     : canStart ? button("Continuer " + icon("arrow"), "start", "primary compact", `data-id="${esc(p.id)}"`) : "";
-  return `<article class="card program"><span class="tag">${esc(corpusName(corpora[p.corpus]))}${p.archived ? " · Archivé" : p.paused ? " · En pause" : ""}</span><h3>${esc(p.name)}</h3>${progress(p)}<div class="program-meta"><span>${esc(dailySummary(p))}</span>${p.goal ? `<span>Objectif le ${esc(formatDeadline(p.goal.date))}</span>` : ""}</div><div class="spread">${start}${button("Gérer", "edit", "text", `data-id="${esc(p.id)}"`)}</div>${revisionDetails(p)}</article>`;
+  return `<article class="card program"><span class="tag">${esc(corpusName(corpora[p.corpus]))}${p.archived ? " · Archivé" : p.paused ? " · En pause" : ""}</span><h3>${esc(p.name)}</h3>${progress(p)}<div class="program-meta"><span>${esc(dailySummary(p))}</span>${p.goal ? `<span>Objectif le ${esc(formatDeadline(p.goal.date))}</span>` : ""}</div><div class="spread">${start}${button("Gérer", "edit", "text", `data-id="${esc(p.id)}"`)}</div>${dailyTimeLabel(p)}${revisionDetails(p)}</article>`;
 }
 function library() {
   const isMatn = libraryCorpus !== "quran" && libraryCorpus !== "books";
@@ -1288,23 +1288,6 @@ function displayUnits() {
     return pageUnits.filter((u) => u.page === reader.page);
   return currentUnits();
 }
-function displayStatuses() {
-  const byWord = new Map();
-  let i = 0;
-  for (const u of currentUnits())
-    for (const w of u.wordRefs || []) {
-      byWord.set(`${w.s}:${w.a}:${w.w}`, voice.result?.words[i++]);
-    }
-  return displayUnits().flatMap((u) =>
-    (u.wordRefs || []).map(
-      (w) =>
-        byWord.get(`${w.s}:${w.a}:${w.w}`) || {
-          word: w.text,
-          status: "waiting",
-        },
-    ),
-  );
-}
 function currentCorpus() {
   return session?.corpus || reader.corpus;
 }
@@ -1316,13 +1299,13 @@ function confirmedUnits(lesson) {
 }
 function lessonExitSummary(lesson) {
   const ids = confirmedUnits(lesson);
-  if (!ids.length) return "Tu pourras reprendre les passages restants demain.";
+  if (!ids.length) return "Tu pourras reprendre les passages restants aujourd’hui ou un autre jour.";
   const count = ids.length;
   const unit = corpora[lesson.corpus].unit;
   const label = unit + (count > 1 && unit !== "vers" ? "s" : "");
   if (lesson.corpus === "quran" && ids.some(id => id.startsWith("p")))
-    return "Les passages maîtrisés seront enregistrés. La suite reprendra demain.";
-  return `En terminant maintenant, ${count} ${label} ${count > 1 ? "seront enregistrés" : "sera enregistré"}. La suite reprendra demain.`;
+    return "Les passages maîtrisés seront enregistrés. Tu pourras reprendre aujourd’hui ou un autre jour.";
+  return `${count} ${label} ${count > 1 ? "seront enregistrés" : "sera enregistré"}. Tu pourras reprendre aujourd’hui ou un autre jour.`;
 }
 function readerView() {
   const corpus = currentCorpus(),
@@ -1510,8 +1493,8 @@ function voiceLabel() {
   );
 }
 function voiceHint() {
-  if (!session && voice.status === "listening" && voice.result?.locating)
-    return "Récite quelques mots : je cherche ta position sur la page.";
+  if (voice.status === "listening" && voice.locating)
+    return session ? "Récite quelques mots du passage à réviser." : "Récite quelques mots pour retrouver ton verset.";
   return voice.status === "listening"
     ? "Je t’écoute. Récite, puis touche le carré pour terminer."
     : voice.status === "loading"
@@ -1593,6 +1576,7 @@ async function resetVoice() {
   retryMistakes.reset();
   mistakes.reset();
   alignment.reset();
+  activeRecitationScope = null;
   await recognition.stop(false);
   if (voice.status === "error") {
     recognition.dispose();
@@ -1601,53 +1585,113 @@ async function resetVoice() {
   }
   voice = { status: "idle", text: "", final: false };
 }
-function moveReadingCursor(startWord = null) {
-  if (session || currentCorpus() !== "quran") return;
-  reader.voiceStartWord = startWord;
-  alignment.reset();
-  errorStreak.reset();
-  retryMistakes.reset();
-  mistakes.reset();
-  retryFrontierKey = null;
-  const active = recognition.active;
-  recognition.resetSegment();
-  speechAttempts.begin();
-  voice = {
-    status: active ? "listening" : "idle",
-    text: "",
-    final: false,
-    result: null,
+const emptyCues = new Map();
+let freeRecitationScope, activeRecitationScope, recitationSilence;
+
+function voiceBusy() {
+  return ["loading", "listening", "finishing", "file"].includes(voice.status);
+}
+function cues() {
+  return voice.cues || emptyCues;
+}
+function revealRecognizedWords() {
+  return recognitionAvailable(currentCorpus(), session?.current) && !reader.maskRecognized;
+}
+
+function makeRecitationScope(refs, pages) {
+  return {
+    refs, pages,
+    payload: {
+      words: refs.map(word => word.text),
+      reference: refs.map(word =>
+        phonetics[`${word.s}:${word.a}`]?.aya_phonemes_list[word.w - 1] || ""),
+    },
   };
 }
-// Free reading follows the reciter onto the next page (al-Fatiha into al-Baqara, and so on)
-// without restarting the microphone: the transcript heard so far is set aside and the
-// next page is located from what comes next.
-function continueFreeReading(units, words) {
-  if (reader.page >= 604) return;
-  voice = {
-    ...voice,
-    trail: readingTrail(voice.trail, units.flatMap((u) => u.wordRefs || []), words),
-    offset: voice.text.length,
-    result: null,
-  };
-  reader.page += 1;
-  reader.anchorId = null;
-  reader.voiceStartWord = null;
-  const first = pageUnits.find((u) => u.page === reader.page)?.wordRefs[0];
-  if (first) reader.sid = String(first.s);
-  alignment.reset();
-  errorStreak.reset();
-  retryMistakes.reset();
-  mistakes.reset();
-  retryFrontierKey = null;
-  db.freeReading = readingPlace(reader, "quran");
-  clearTimeout(freeReadingSaveTimer);
-  freeReadingSaveTimer = setTimeout(stateSave, 200);
-  if (verseMode()) {
-    render();
+
+function prepareRecitation() {
+  reader.maskRecognized = false;
+  recitationSilence = null;
+  if (session) {
+    const pageByWord = new Map();
+    for (const {page} of readerSheets())
+      for (const line of pageIndex[page - 1].lines)
+        for (const word of line.words) pageByWord.set(wordKey(word), page);
+    const refs = currentUnits().flatMap(unit => unit.wordRefs || []);
+    activeRecitationScope = makeRecitationScope(refs, refs.map(word => pageByWord.get(wordKey(word))));
     return;
   }
-  if (first) centerMushafVerse(`${first.s}:${first.a}`, reader.page, first.w);
+  if (!freeRecitationScope) {
+    const refs = [], pages = [];
+    for (const page of pageIndex)
+      for (const line of page.lines)
+        for (const word of line.words) {
+          refs.push(word);
+          pages.push(page.n);
+        }
+    freeRecitationScope = makeRecitationScope(refs, pages);
+  }
+  // Each new recording starts with fresh feedback, even in the same scope.
+  activeRecitationScope = {...freeRecitationScope, payload:{...freeRecitationScope.payload}};
+}
+
+function updateReviewLocation(page) {
+  const label = root.querySelector(".reader-head .small");
+  if (label) label.textContent = `Page ${page} · révision`;
+}
+function followRecitation(scope, index) {
+  const ref = scope.refs[index], page = scope.pages[index];
+  if (!ref || !page) return;
+  const id = `${ref.s}:${ref.a}`;
+  const focus = `${page}/${id}:${ref.w}`;
+  if (focus === voice.focus) return;
+  voice.focus = focus;
+  if (session) {
+    const sheet = readerSheets().findIndex(item => item.page === page);
+    if (sheet >= 0) reader.sheet = sheet;
+    updateReviewLocation(page);
+  } else updateBookReadingPlace(findUnit("quran", id), page);
+  if (verseMode()) {
+    const scroller = root.querySelector(".quran-verse-scroll");
+    if (!session) jumpInVerseBook?.(id);
+    followQuranVerse(scroller, id, wordKey(ref));
+  } else centerMushafVerse(id, page, ref.w);
+}
+
+function updateRecitationMask() {
+  updateMushaf(cues(), isHidden(), reader.revealedAyahs, revealRecognizedWords());
+  refreshRecitationWords();
+  updateVisibilityControls();
+}
+function refreshRecitationWords() {
+  const scroller = root.querySelector(".quran-verse-scroll");
+  if (!scroller) return;
+  const hidden = isHidden();
+  scroller.classList.toggle("recitation-veiled", hidden);
+  const states = cues(), reveal = revealRecognizedWords();
+  const revealed = new Set(reader.revealedAyahs);
+  for (const el of scroller.querySelectorAll(".quran-word")) {
+    const {id, position, coordinate} = el.dataset;
+    const positions = coordinate === "printed" ? [position]
+      : wordAudio.printedFor(id, Number(position)) || [position];
+    const values = positions.map(word => states.get(`${id}:${word}`) || "waiting");
+    const status = values.includes("check") ? "check"
+      : values.every(value => value === "heard") ? "heard" : "waiting";
+    el.classList.toggle("is-heard", status === "heard");
+    el.classList.toggle("is-check", status === "check");
+    el.classList.toggle("recitation-hidden", hidden && !revealed.has(id)
+      && !(reveal && status !== "waiting"));
+  }
+}
+function updateVisibilityControls() {
+  const toggle = root.querySelector(".reader-visibility");
+  if (!toggle) return;
+  const hidden = isHidden();
+  toggle.dataset.action = hidden ? "show-text" : "hide-text";
+  toggle.textContent = hidden ? "Afficher" : "Cacher";
+  toggle.setAttribute("aria-label", hidden ? "Afficher le texte" : "Cacher le texte");
+  const reveal = root.querySelector('[data-action="reveal-next"]');
+  if (reveal) reveal.hidden = !hidden;
 }
 function ensureMode() {
   if (!recognitionAvailable(currentCorpus(), session?.current))
@@ -1687,148 +1731,57 @@ function rememberMicUse() {
 
 function attachRecognition() {
   recognition.addEventListener("result", ({ detail: r }) => {
-    if (view !== "reader") return;
-    voice.text = r.text || r.tokens?.join("") || "";
-    voice.final = r.final;
-    if (r.final) voice.status = "done";
-    const units = currentUnits(),
-      corpus = currentCorpus(),
-      passage = voice;
-    const referenceWords = [],
-      texts = [];
-    for (const u of units) {
-      if (corpus === "quran" && u.wordRefs) {
-        const refs = u.wordRefs.map(
-          (w) => phonetics[`${w.s}:${w.a}`]?.aya_phonemes_list[w.w - 1] || "",
-        );
-        referenceWords.push(...refs);
-        texts.push(...u.wordRefs.map((w) => w.text));
-      }
-    }
+    const scope = activeRecitationScope;
+    if (view !== "reader" || !scope) return;
+    const heard = r.text || r.tokens?.join("") || "";
+    if (!r.final && heard === voice.text) return;
+    voice.text = heard;
+    const epoch = recognition.generation;
     alignment.compare(
-      {
-        words: texts,
-        referenceWords,
-        heard: session ? voice.text : voice.text.slice(voice.offset || 0),
-        final: voice.final && Boolean(session),
-        settled: voice.final,
-        freeReading:
-          corpus === "quran" && (!session || (reader.reviewStartWord || 0) > 0),
-        startWord:
-          session?.current.kind === "review"
-            ? (reader.reviewStartWord ?? 0)
-            : (reader.voiceStartWord ?? null),
-        epoch: recognition.generation,
-      },
-      (comparison) => paintVoice(() => {
-        // Free reading already moved on to the next page: this answer is about the old one.
-        if (!session && voice !== passage) return;
-        if (
-          session?.current.kind === "review" &&
-          reader.reviewStartWord > 0 &&
-          reader.reviewPrefixWords?.length
-        )
-          comparison.words = comparison.words.map((w, i) =>
-            i < reader.reviewStartWord ? reader.reviewPrefixWords[i] || w : w,
-          );
-        voice.result = comparison;
-        let offset = 0;
-        for (const u of units) {
-          const els = [
-            ...document.querySelectorAll(
-              `[data-verse="${CSS.escape(u.id)}"] .word`,
-            ),
-          ];
-          const ref = phonetics[u.id];
-          els.forEach((el, i) => {
-            const status = comparison.words[offset + i]?.status || "waiting";
-            el.classList.remove("heard", "check", "waiting", "veiled");
-            el.classList.add(status);
-            const ref = u.wordRefs?.[i],
-              ayah = ref ? `${ref.s}:${ref.a}` : u.id;
-            if (
-              wordHidden(
-                isHidden(),
-                ayah,
-                reader.revealedAyahs,
-                status,
-                recognitionAvailable(corpus, session?.current),
-              )
-            )
-              el.classList.add("veiled");
-          });
-          offset += u.wordRefs?.length || u.text.split(/\s+/).length;
+      {recitation:true, scope:scope.payload, heard, epoch, settled:r.final},
+      (result) => paintVoice(() => {
+        if (scope !== activeRecitationScope || epoch !== recognition.generation) return;
+        voice.locating = result.locating;
+        if (r.final) {
+          voice.final = true;
+          voice.status = "done";
         }
-        updateMushaf(
-          statusesFor(session ? currentUnits() : corpora.quran.sections.flatMap(s=>s.units)),
-          isHidden(),
-        );
-        const ordinary =
-          voice.text &&
-          mistakes.inspect(comparison.words, performance.now(), r.final);
-        // Use the spoken frontier, not historical errors earlier on the page.
-        const frontier = comparison.words.findLastIndex(
-          (w) => w.status !== "waiting",
-        );
-        if (
-          session?.current.kind === "review" &&
-          corpus === "quran" &&
-          recognition.active
-        ) {
-          reader.reviewPageCursor ??= new ReviewPageCursor(
-            units.flatMap((u) => u.wordRefs || []),
-            readerSheets(),
-            pageIndex,
-          );
-          const next = reader.reviewPageCursor.follow(
-            comparison.words,
-            reader.sheet || 0,
-          );
-          if (next !== (reader.sheet || 0)) {
-            reader.sheet = next;
-            render();
-          }
+        const next = new Map(result.matches.map(([index,status]) => [wordKey(scope.refs[index]),status]));
+        const old = cues();
+        if (next.size !== old.size || [...next].some(([key,status]) => old.get(key) !== status))
+          voice.cues = next;
+        if (result.frontier !== null) {
+          const advanced = result.frontier !== voice.frontier;
+          if (advanced) reader.maskRecognized = false;
+          if (advanced || !voice.focus) followRecitation(scope, result.frontier);
+          voice.frontier = result.frontier;
         }
-        let strong = false;
-        if (frontier >= 0 && speechAttempts.hasEvidence(voice.text)) {
-          const word = comparison.words[frontier],
-            refs = units.flatMap((u) => u.wordRefs || []),
-            ref = refs[frontier];
-          const key = ref ? `${ref.s}:${ref.a}:${ref.w}` : String(frontier);
+        if (!result.locating) voice.check = result.check;
+        if (result.check !== null && result.check !== undefined) {
+          const key = wordKey(scope.refs[result.check]);
           if (retryFrontierKey !== key) {
             retryMistakes.reset();
             retryFrontierKey = key;
           }
-          if (word.status === "heard")
-            errorStreak.inspect(key, "heard", speechAttempts.id, voice.text);
-          else if (retryMistakes.inspect([word], performance.now(), r.final))
-            strong = errorStreak.inspect(
-              key,
-              word.status,
-              speechAttempts.id,
-              voice.text,
-            );
+          if (speechAttempts.hasEvidence(heard) &&
+              retryMistakes.inspect([{word:key,status:"check"}], performance.now(), r.final)) {
+            const strong = errorStreak.inspect(key, "check", speechAttempts.id, heard);
+            mistakeSound(strong);
+            if (strong) navigator.vibrate?.([180,80,180]);
+          }
+        } else {
+          retryMistakes.reset();
+          errorStreak.reset();
         }
-        if (strong) {
-          mistakeSound(true);
-          navigator.vibrate?.([180, 80, 180, 80, 280]);
-          toast("Ce mot accroche : prends le temps de le réécouter.");
-        } else if (ordinary) mistakeSound();
-        if (
-          !session &&
-          corpus === "quran" &&
-          recognition.active &&
-          readingReachedEnd(comparison.words)
-        )
-          continueFreeReading(units, comparison.words);
+        updateRecitationMask();
         updateVoiceDOM();
       }),
       (error) => {
         voice.error = error;
+        if (r.final) voice.status = "error";
         updateVoiceDOM();
       },
     );
-    updateVoiceDOM();
   });
   recognition.addEventListener("error", ({ detail }) => {
     voice.error = detail;
@@ -1837,8 +1790,19 @@ function attachRecognition() {
     updateVoiceDOM();
   });
   recognition.addEventListener("level", ({ detail }) => {
-    if (speechAttempts.level(detail, performance.now(), voice.text))
-      retryMistakes.reset();
+    const now = performance.now();
+    if (speechAttempts.level(detail, now, voice.text)) retryMistakes.reset();
+    if (detail < .012) recitationSilence ??= now;
+    else {
+      if (recitationSilence !== null && now - recitationSilence >= 2600 && voice.text) {
+        alignment.reset();
+        recognition.resetSegment();
+        voice.text = "";
+        voice.locating = true;
+        voice.focus = null;
+      }
+      recitationSilence = null;
+    }
     const el = document.querySelector("#mic-level");
     if (el) el.style.width = Math.min(100, detail * 700) + "%";
   });
@@ -1863,33 +1827,6 @@ function updateVoiceDOM() {
           : playingWord) === `${el.dataset.id}:${el.dataset.position}`,
       ),
     );
-  if (verseMode()) {
-    const statuses = new Map();
-    let at = 0;
-    for (const unit of currentUnits())
-      for (const w of unit.wordRefs || [])
-        statuses.set(
-          `${w.s}:${w.a}:${w.w}`,
-          voice.result?.words[at++]?.status || "waiting",
-        );
-    root.querySelectorAll(".quran-word").forEach((el) => {
-      const positions =
-        el.dataset.coordinate === "printed"
-          ? [Number(el.dataset.position)]
-          : wordAudio.printedFor(el.dataset.id, Number(el.dataset.position)) ||
-            [];
-      const values = positions.map(
-        (w) => statuses.get(`${el.dataset.id}:${w}`) || "waiting",
-      );
-      const status = values.includes("check")
-        ? "check"
-        : values.length && values.every((v) => v === "heard")
-          ? "heard"
-          : "waiting";
-      el.classList.toggle("is-heard", status === "heard");
-      el.classList.toggle("is-check", status === "check");
-    });
-  }
   const lyric = root.querySelector(".matn-lyrics");
   lyric
     ?.querySelector(".matn-lyric-current")
@@ -1920,12 +1857,24 @@ function updateVoiceDOM() {
     const el = document.querySelector(q);
     if (el) el.textContent = value;
   };
-  set("#engine-status", voiceLabel());
+  if (root.querySelector(".recitation-status")) {
+    set("#engine-status", {
+      idle: freeAudioLoading ? "Chargement de l’audio…" : playing ? "Écoute en cours" : "",
+      loading: "Tarteel · démarrage…",
+      listening: voice.locating ? "Tarteel · recherche du verset" : "Tarteel · micro actif",
+      finishing: "Tarteel · analyse de la fin…",
+      done: voice.cues?.size ? "Récitation terminée" : "Aucun verset repéré",
+      file: "Analyse du fichier…",
+      error: "",
+    }[voice.status] || "");
+  } else set("#engine-status", voiceLabel());
   set("#voice-hint", voiceHint());
   set("#phoneme-output", voice.text);
   const feedback = document.querySelector("#voice-feedback");
-  if (feedback) feedback.innerHTML = feedbackHTML();
+  if (feedback) feedback.innerHTML = root.querySelector(".recitation-status") && !voice.error ? "" : feedbackHTML();
   const mic = document.querySelector(".mic");
+  const rating = root.querySelector('[data-action="open-ratings"]');
+  if (rating) rating.disabled = voiceBusy() || Boolean(playing);
   const mastery = document.querySelector('[data-action="mastery-confirm"]');
   if (mastery)
     mastery.disabled = !canCompleteLesson({
@@ -1935,6 +1884,8 @@ function updateVoiceDOM() {
         ["loading", "listening", "finishing", "file"].includes(voice.status),
     });
   if (mic) {
+    if (mic.dataset.status === voice.status) return;
+    mic.dataset.status = voice.status;
     mic.classList.toggle("recording", voice.status === "listening");
     mic.disabled = ["loading", "finishing", "file"].includes(voice.status);
     mic.innerHTML =
@@ -1973,13 +1924,17 @@ async function openReader(corpus, sid, index = 0) {
   window.scrollTo(0, 0);
 }
 async function startProgram(id, mode = "daily") {
-  const p = db.programs.find((p) => p.id === id);
+  const enrolled = db.programs.find((p) => p.id === id);
+  const reopening = mode === "resume-today";
+  const p = reopening ? reopenEarlyLesson(enrolled, day()) : enrolled;
   if (!p) return;
+  if (reopening) mode = "daily";
   const checkpoint = lessonMemory(db, p.id);
   const restored = savedProgramLesson(p, checkpoint);
   if (restored) {
     stopPlayback();
     await resetVoice();
+    if (reopening) db = {...db, programs: db.programs.map(program => program.id === id ? p : program)};
     session = restored.ratedPages?.length || restored.steps.some(step => step.circuit || step.afterLearning || step.exerciseKind) ? restored : regroupRemainingReviews(restored, reviewOptions(p));
     session.returnView = view === "reader" ? "home" : view;
     session.reviewStartedAt = Date.now();
@@ -2000,7 +1955,7 @@ async function startProgram(id, mode = "daily") {
     if (verseMode() && nextReview) scrollToPageReview(nextReview);
     return;
   }
-  if (mode === "daily" && canContinueToday(p)) mode = "extra";
+  if (!reopening && mode === "daily" && canContinueToday(p)) mode = "extra";
   const ending = mode === "ending" ? finishSurahOffer(p) : null;
   const extra = mode === "extra" && canContinueToday(p);
   const dailyPlan = mode === "daily" ? prog(p) : null;
@@ -2047,11 +2002,12 @@ async function startProgram(id, mode = "daily") {
   }
   if (optionalWhole) steps.push(optionalWhole);
   if (!steps.length) {
-    toast("Ta séance est terminée pour aujourd’hui.");
+    toast(reopening ? "Il ne reste rien dans ta séance du jour." : "Ta séance est terminée pour aujourd’hui.");
     return;
   }
   stopPlayback();
   await resetVoice();
+  if (reopening) db = {...db, programs: db.programs.map(program => program.id === id ? p : program)};
   const returning = dailyPlan?.returning;
   if (returning && p.returnStartedOn !== returning.start) p.returnStartedOn = returning.start;
   session = {
@@ -2297,13 +2253,7 @@ function followLearningAudio(id) {
 }
 function followQuranAudio(unit, time = 0, duration = 0) {
   if (verseMode()) {
-    const scroller = root.querySelector(".quran-verse-scroll");
-    const card = scroller?.querySelector(`[data-verse-key="${CSS.escape(unit.id)}"]`);
-    if (!card || scroller.dataset.followedAyah === unit.id) return;
-    scroller.dataset.followedAyah = unit.id;
-    const bounds = scroller.getBoundingClientRect(), rect = card.getBoundingClientRect();
-    const top = scroller.scrollTop + rect.top - bounds.top + (Math.min(rect.height, scroller.clientHeight) - scroller.clientHeight) / 2;
-    scroller.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    followQuranVerse(root.querySelector(".quran-verse-scroll"), unit.id);
     return;
   }
   const position = Number(playingPrintedWord?.split(":").at(-1));
@@ -2312,6 +2262,19 @@ function followQuranAudio(unit, time = 0, duration = 0) {
     pageIndex[n - 1]?.lines.some(line => line.words.some(word => `${word.s}:${word.a}:${word.w}` === playingPrintedWord)))
     || playbackPage(unit, pageIndex, time, duration);
   centerMushafVerse(unit.id, page, position);
+}
+function followQuranVerse(scroller, id, ref = null) {
+  const card = scroller?.querySelector(`[data-verse-key="${CSS.escape(id)}"]`);
+  if (!card) return;
+  const bounds = scroller.getBoundingClientRect();
+  const word = ref && card.querySelector(`.quran-word[data-position="${ref.split(":").at(-1)}"]`);
+  const rect = card.getBoundingClientRect();
+  const target = word && rect.height > bounds.height ? word.getBoundingClientRect() : rect;
+  const key = `${id}:${Math.round(target.top - rect.top)}`;
+  if (scroller.dataset.followedAyah === key) return;
+  scroller.dataset.followedAyah = key;
+  const top = scroller.scrollTop + target.top - bounds.top + (Math.min(target.height, bounds.height) - bounds.height) / 2;
+  scroller.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 
 function followLearningTime(id, time, duration) {
@@ -2363,7 +2326,8 @@ async function advanceMastered() {
     p.finishedSurahLessonOn = day();
   if (step.kind === "new" && step.test) {
     const before = p.memo;
-    p.memo = M.learn(before, session.portionIds, day());
+    const remaining = session.portionIds.filter(id => !before.items[id]);
+    if (remaining.length) p.memo = M.learn(before, remaining, day());
     if (p.corpus === "quran") {
       p.pageState = addLearnedPages(p, session.portionIds, pageIndex, resolveQuran, day()).pageState;
       p.memo = registerLongCompletion(before, p.memo, corpora.quran.sections, resolveQuran, day());
@@ -2421,8 +2385,7 @@ async function recordPageRating(rating, source = "seul") {
   const selectedPage = root.querySelector("#page-review-verses")?.dataset.page;
   try {
     stopPlayback();
-    await resetVoice();
-    if (session !== lesson) return;
+    if (voiceBusy() || session !== lesson) return;
     const eventId = lesson.pageReviewId || crypto.randomUUID();
     const date = day();
     const note = {date,eventId,source,circuit:lesson.current.circuit,rating,
@@ -2448,7 +2411,10 @@ async function recordPageRating(rating, source = "seul") {
     if (nextPage) {
       render();
       if (verseMode()) scrollToPageReview(nextPage);
-    } else await advanceMastered();
+    } else {
+      await resetVoice();
+      await advanceMastered();
+    }
   } finally {
     ratingInProgress = false;
   }
@@ -2465,6 +2431,23 @@ function scrollToPageReview(coverage) {
 async function action(el) {
   if(el.dataset.guide){guide().action(el);return;}
   const a = el.dataset.action;
+  if (view === "reader" && voiceBusy() && ["listen", "listen-word", "listen-reading-verse", "restart-step"].includes(a)) {
+    toast("Arrête le micro pour lancer l’écoute.");
+    return;
+  }
+  if (a === "confirm-surah-check" || a === "skip-surah-check") {
+    const programme = db.programs.find(p => p.id === el.dataset.id && p.corpus === "quran");
+    const surah = programme && surahChecks(programme).find(s => s.id === el.dataset.surah);
+    if (!surah) return;
+    const corrected = a === "confirm-surah-check";
+    if (!corrected && !confirm(`Ajouter ${surah.name} à l’entretien ? Tu pourras toujours la faire corriger plus tard.`)) return;
+    const updated = markSurahCheck(programme, surah.id, corrected ? "corrected" : "continue-alone", day());
+    const next = {...db, programs:db.programs.map(p => p === programme ? updated : p)};
+    save(next);
+    db = next;
+    render();
+    return;
+  }
   if (a === "page-mastered") {
     if (!session) return;
     await recordPageRating(masteryRating({ retries: session.pageRetries, audioUsed: session.reviewAudioUsed }), "seul");
@@ -2527,11 +2510,21 @@ async function action(el) {
     const dialog = root.querySelector("#page-review-verses");
     if (dialog && !dialog.dataset.prefilled) {
       const words = currentUnits().flatMap(unit => unit.wordRefs || []);
-      const flagged = new Set(words.filter((_,i) => voice.result?.words[i]?.status === "check").map(w => `${w.s}:${w.a}`));
+      const flagged = new Set(words.filter((_,i) => cues().get(wordKey(words[i])) === "check").map(w => `${w.s}:${w.a}`));
       for (const box of dialog.querySelectorAll("input[type=checkbox]")) if (flagged.has(box.value)) box.checked = true;
       dialog.dataset.prefilled = "1";
     }
     dialog?.showModal();
+    return;
+  }
+  if (a === "open-ratings") {
+    root.querySelector("#reader-menu")?.close();
+    root.querySelector("#page-ratings")?.showModal();
+    return;
+  }
+  if (a === "close-ratings") {
+    root.querySelector("#page-ratings")?.close();
+    root.querySelector('[data-action="reader-menu"]')?.focus();
     return;
   }
   if (a === "close-page-verses") {
@@ -2539,7 +2532,10 @@ async function action(el) {
     return;
   }
   if (a === "show-page-to-rate") {
-    if (session?.corpus === "quran") scrollToPageReview(currentPageReview());
+    if (session?.corpus === "quran") {
+      root.querySelector("#page-ratings")?.close();
+      scrollToPageReview(currentPageReview());
+    }
     return;
   }
   if (a === "reminder-test") {
@@ -2550,10 +2546,13 @@ async function action(el) {
   if(a==="matn-reading-mode"){db.settings.matnReadingMode=el.dataset.mode==="phonetic"?"phonetic":"text";stateSave();render();return;}
   if (a === "quran-reading-mode") {
     stopPlayback();
-    await resetVoice();
     db.settings.quranReadingMode = quranReadingMode(el.dataset.mode);
     stateSave();
     render();
+    if (voice.frontier !== undefined && activeRecitationScope) {
+      voice.focus = null;
+      if (verseMode()) followRecitation(activeRecitationScope, voice.frontier);
+    }
     return;
   }
   if (a === "quran-font") {
@@ -2840,6 +2839,7 @@ async function action(el) {
     return;
   }
   if (a === "start") await startProgram(el.dataset.id);
+  if (a === "resume-today") await startProgram(el.dataset.id, "resume-today");
   if (a === "edit") {
     const p = db.programs.find((p) => p.id === el.dataset.id);
     editing = p.id;
@@ -2898,7 +2898,7 @@ async function action(el) {
       }
       const updated = { ...addLearnedPages(p, ids, pageIndex, resolveQuran, date), memo, endedEarlyOn: date, ...(ids.length ? {lastStudyOn:date} : {}) };
       const next = { ...db, programs: db.programs.map(program => program.id === p.id ? updated : program) };
-      forgetLesson(next, p.id);
+      rememberLesson(next, lessonCheckpoint({...lesson, program: updated}, reader, date));
       try {
         save(next);
       } catch {
@@ -2916,7 +2916,7 @@ async function action(el) {
     await resetVoice();
     view = returnView;
     render();
-    if (a === "finish-lesson-early") toast("Séance terminée. Ta progression est enregistrée.");
+    if (a === "finish-lesson-early") toast("Séance arrêtée. Ta progression est enregistrée.");
     return;
   }
   if (a === "next" || a === "previous") {
@@ -2926,7 +2926,6 @@ async function action(el) {
       await resetVoice();
       reader.page = Math.max(1, Math.min(604, reader.page + delta));
       reader.anchorId = null;
-      reader.voiceStartWord = null;
       reader.revealedAyahs = [];
       reader.sid = String(pageIndex[reader.page - 1].lines[0].words[0].s);
       reader.reveal = false;
@@ -2948,29 +2947,39 @@ async function action(el) {
       }
     }
   }
-  if (a === "show-text") {
-    reader.hidden = false;
-    reader.reveal = true;
-    render();
-  }
-  if (a === "hide-text") {
-    if (verseMode()) return;
-    reader.revealedAyahs = [];
-    reader.hidden = true;
-    reader.reveal = false;
-    moveReadingCursor();
-    render();
+  if (a === "show-text" || a === "hide-text") {
+    reader.hidden = a === "hide-text";
+    reader.reveal = !reader.hidden;
+    if (reader.hidden) {
+      reader.revealedAyahs = [];
+      reader.maskRecognized = true;
+    }
+    if (currentCorpus() === "quran" && !simpleLearning()) updateRecitationMask();
+    else render();
+    return;
   }
   if (a === "reveal-next") {
-    const units = session ? displayUnits() : currentUnits(),
-      ids = [...new Set(units.flatMap((u) => u.sources || [u.id]))];
-    reader.revealedAyahs ??= [];
-    const next = ids.find((id) => !reader.revealedAyahs.includes(id));
+    const scope = activeRecitationScope;
+    const revealed = reader.revealedAyahs || [];
+    const hasPosition = Number.isInteger(voice.frontier) || Number.isInteger(voice.check);
+    const target = scope && hasPosition
+      ? recitationReveal(scope.refs, scope.payload.reference, voice.frontier, voice.check, revealed)
+      : null;
+    let next = target?.id;
+    if (!hasPosition) {
+      const visiblePage = session ? readerSheets()[reader.sheet]?.page : reader.page;
+      next = displayUnits()
+        .filter(unit => (unit.pages || [unit.page]).includes(visiblePage))
+        .flatMap(unit => unit.wordRefs || [])
+        .find(word => !revealed.includes(`${word.s}:${word.a}`));
+      if (next) next = `${next.s}:${next.a}`;
+    }
     if (next) {
-      reader.revealedAyahs.push(next);
-      moveReadingCursor(nextReadingWord(units, reader.revealedAyahs));
-    } else toast("Toute la portion est dévoilée.");
-    render();
+      reader.revealedAyahs = [...revealed, next];
+      if (target) followRecitation(scope, target.index);
+    } else toast("Tu es à la fin du passage.");
+    updateRecitationMask();
+    return;
   }
   if (a === "reveal") {
     reader.reveal = !reader.reveal;
@@ -3087,39 +3096,26 @@ async function action(el) {
     playing = null;
     if (voice.status === "error") await resetVoice();
     ensureMode();
-    mistakes.reset();
-    await unlockSound();
-    setSound(db.settings.mistakeSound !== false);
     if (voice.status === "listening") {
       voice.status = "finishing";
       updateVoiceDOM();
       await recognition.stop();
       return;
     }
-    if (session?.current.kind === "review" && currentCorpus() === "quran") {
-      reader.reviewPageCursor = new ReviewPageCursor(
-        currentUnits().flatMap((u) => u.wordRefs || []),
-        readerSheets(),
-        pageIndex,
-      );
-      reader.reviewStartWord = Math.max(
-        0,
-        reader.reviewPageCursor.startAt(reader.sheet || 0),
-      );
-      reader.reviewPrefixWords =
-        voice.result?.words?.slice(0, reader.reviewStartWord) || [];
-    }
+    if (voiceBusy()) return;
+    void unlockSound().catch(() => {});
+    setSound(db.settings.mistakeSound !== false);
+    prepareRecitation();
     alignment.reset();
     speechAttempts.begin();
     retryMistakes.reset();
-    voice = { status: "loading", text: "", final: false };
-    render();
+    voice = { status: "loading", text: "", final: false, locating: true };
+    updateRecitationMask();
+    updateVoiceDOM();
     try {
-      if (currentCorpus() === "quran")
-        void wordAudio.prepare(currentUnits(), "minshawi").catch(() => {});
-      await recognition.start({
-        maxDuration: session?.current.kind === "review" ? 600000 : 120000,
-      });
+      if (verseMode())
+        void wordAudio.prepare(currentUnits(), "minshawi").then(refreshRecitationWords).catch(() => {});
+      if (!await recognition.start({maxDuration:600000})) return;
       voice.status = "listening";
       rememberMicUse();
       updateVoiceDOM();
@@ -3226,7 +3222,7 @@ async function offlineStore() {
       return createOfflineStore({
         manifest: await response.json(),
         baseURL: location.href,
-        shellCache: "sakina-recite-v45",
+        shellCache: "sakina-recite-v46",
       });
     })().catch((error) => {
       offlineStorePromise = null;
@@ -3482,7 +3478,8 @@ root.addEventListener("change", async (e) => {
       retryMistakes.reset();
       await unlockSound();
       setSound(db.settings.mistakeSound !== false);
-      voice = { status: "file", text: "", final: false };
+      prepareRecitation();
+      voice = { status: "file", text: "", final: false, locating: true };
       updateVoiceDOM();
       await recognition.file(el.files[0]);
     }

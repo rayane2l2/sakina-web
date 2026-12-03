@@ -21,15 +21,13 @@ function ring(done, total) {
 function node(item, i, esc, icon) {
   const state = item.done ? "done" : item.stopped ? "stopped" : item.current ? "current" : "todo";
   const glyph = item.done ? icon("check") : icon(item.icon);
-  const idle = item.done || item.stopped;
-  const orb = idle
+  const resume = item.resume || item.stopped;
+  const orb = item.done
     ? `<span class="goal-orb" aria-hidden="true">${glyph}</span>`
-    : `<button class="goal-orb" ${item.attrs} aria-label="${esc(item.name)} : ${item.resume ? "reprendre" : "commencer"}">${glyph}</button>`;
+    : `<button class="goal-orb" ${item.attrs} aria-label="${esc(item.name)} : ${resume ? "reprendre" : "commencer"}">${glyph}</button>`;
   const go = item.done
     ? `<small class="goal-done">Terminé aujourd’hui</small>${item.extra ? `<button class="btn secondary compact goal-go goal-extra" ${item.extra.attrs}>${esc(item.extra.label)} ${icon("arrow")}</button>` : ""}`
-    : item.stopped
-      ? ""
-      : `<button class="btn ${item.current ? "primary" : "secondary"} compact goal-go" ${item.attrs}>${item.resume ? "Reprendre" : "Commencer"} ${icon("arrow")}</button>`;
+    : `<button class="btn ${item.current || item.stopped ? "primary" : "secondary"} compact goal-go" ${item.attrs}>${item.stopped ? "Reprendre aujourd’hui" : resume ? "Reprendre" : "Commencer"} ${icon("arrow")}</button>`;
   return `<li class="goal-node ${state} ${i % 2 ? "alt" : ""}">${orb}<div class="goal-label"><span class="tag">${esc(item.tag)}</span><b>${esc(item.name)}</b><small>${esc(item.summary)}</small>${go}</div></li>`;
 }
 

@@ -31,6 +31,7 @@ export class Recognition extends EventTarget {
     this.active = false;
     this.backlog = new AudioBacklog();
     this.generation = 0;
+    this.captureAttempt = 0;
   }
 
   emit(type, detail) {
@@ -106,42 +107,41 @@ export class Recognition extends EventTarget {
   }
 
   async start({ maxDuration = 120000 } = {}) {
-    if (this.active) return;
+    if (this.active) return true;
+    const attempt = ++this.captureAttempt;
 
     try {
-      // Resume the audio context during the actual button gesture (Safari/WebView).
-
-      this.context = captureContext();
-      await this.context.resume();
-
-      await this.init();
-
       if (!navigator.mediaDevices?.getUserMedia)
-        throw Error(
-          "Le microphone nécessite une page HTTPS ou l’application Android.",
-        );
+        throw Error("Le microphone nécessite une page HTTPS ou l’application Android.");
 
-      this.media = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
+      // Start both during the tap, including when the model has not been prewarmed.
+      let context = this.context = captureContext();
+      const resumed = context.resume();
+      void resumed.catch(() => {});
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       });
-
-      await this.context.audioWorklet.addModule(
-        new URL("./microphone-worklet.js", import.meta.url),
-      );
+      if (attempt !== this.captureAttempt) {
+        media.getTracks().forEach(track => track.stop());
+        return false;
+      }
+      this.media = media;
+      await resumed;
+      const worklet = new URL("./microphone-worklet.js", import.meta.url);
+      await Promise.all([this.init(), context.audioWorklet.addModule(worklet)]);
+      if (attempt !== this.captureAttempt) return false;
 
       try {
-        this.source = this.context.createMediaStreamSource(this.media);
+        this.source = context.createMediaStreamSource(media);
       } catch {
-        // Some browsers cannot connect a microphone to a context at another rate.
-        await this.context.close();
-        this.context = new AudioContext();
-        await this.context.resume();
-        await this.context.audioWorklet.addModule(new URL("./microphone-worklet.js", import.meta.url));
-        this.source = this.context.createMediaStreamSource(this.media);
+        // Some browsers refuse a microphone whose sample rate differs from the context.
+        await context.close();
+        if (attempt !== this.captureAttempt) return false;
+        context = this.context = new AudioContext();
+        await context.resume();
+        await context.audioWorklet.addModule(worklet);
+        if (attempt !== this.captureAttempt) return false;
+        this.source = context.createMediaStreamSource(media);
       }
 
       this.capture = new AudioWorkletNode(this.context, "sakina-capture");
@@ -186,13 +186,16 @@ export class Recognition extends EventTarget {
         },
         Math.max(120000, Math.min(600000, Number(maxDuration) || 120000)),
       );
+      return true;
     } catch (e) {
+      if (attempt !== this.captureAttempt) return false;
       await this.stop(false);
       throw e;
     }
   }
 
   async stop(finish = true) {
+    this.captureAttempt++;
     if (this.stopping) return this.stopping;
     const operation = this.finishCapture(finish);
     this.stopping = operation;
@@ -227,8 +230,9 @@ export class Recognition extends EventTarget {
     this.media?.getTracks().forEach((t) => t.stop());
     this.media = null;
     if (this.context) {
-      await this.context.close();
+      const context = this.context;
       this.context = null;
+      if (context.state !== "closed") await context.close();
     }
     if (!finish)
       this.worker?.postMessage({ type: "cancel", id: ++this.generation });

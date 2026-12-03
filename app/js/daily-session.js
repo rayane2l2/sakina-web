@@ -23,6 +23,7 @@ export function lessonCheckpoint(session, reader, date) {
     listened: session.listened,
     listenTarget: session.listenTarget,
     phase: session.phase,
+    pageRetries: session.pageRetries || 0,
     sheet: reader.sheet || 0,
     hidden: reader.hidden,
     reveal: reader.reveal,
@@ -70,11 +71,18 @@ export function restoreLesson(checkpoint, program, date) {
     listened: Math.max(0, Number(c.listened) || 0),
     listenTarget: Math.max(0, Number(c.listenTarget) || 0),
     phase: c.phase === "recite" ? "recite" : "listen",
+    pageRetries: Math.max(0, Number(c.pageRetries) || 0),
     audioRunning: false,
     pageReviewId: c.pageReviewId || null,
     ratedPages: Array.isArray(c.ratedPages) ? c.ratedPages : [],
     newSurahToCheck: Boolean(c.newSurahToCheck),
   };
+}
+
+export function reopenEarlyLesson(program, date) {
+  if (!program || program.paused || program.archived || program.endedEarlyOn !== date) return null;
+  const { endedEarlyOn, ...reopened } = program;
+  return reopened;
 }
 
 // Only newly created Quran programmes defer imported/old reviews; the knowledge remains intact.

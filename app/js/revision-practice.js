@@ -6,11 +6,11 @@ import { dailyMatnPlan } from "./matn-plan.js";
 
 const states = {ancrage:"Ancrage",liaison:"Liaison",entretien:"Entretien",reparation:"Réparation"};
 
-export function solidityGrid(programme, escape, total = 604) {
-  return `<div class="solidity-grid">${Array.from({length:total},(_,i) => {
-    const page = programme.pageState?.[i+1];
+export function solidityGrid(programme, escape, total = 604, pages = Array.from({length:total},(_,i) => i + 1)) {
+  return `<div class="solidity-grid">${pages.map(number => {
+    const page = programme.pageState?.[number];
     const label = page ? `${states[page.state]} · stabilité ${Math.round(page.stability)} j` : "À apprendre";
-    return `<span class="solidity-cell ${escape(page?.state || "")}" title="${escape(label)}" aria-label="Page ${i+1} · ${escape(label)}">${i+1}</span>`;
+    return `<span class="solidity-cell ${escape(page?.state || "")}" title="${escape(label)}" aria-label="Page ${number} · ${escape(label)}">${number}</span>`;
   }).join("")}</div>`;
 }
 

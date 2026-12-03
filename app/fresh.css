@@ -561,72 +561,67 @@ dialog .btn { border-radius: 16px !important; font-weight: 800; }
 .reader-menu .legend .legend-heard { color: var(--mushaf-heard); font-weight: 800; }
 .reader-menu .legend .legend-check { color: var(--mushaf-check); font-weight: 800; }
 
-/* Reading bars float over the page as frosted glass, step aside while the page scrolls,
-   and come back with a tap. Elsewhere (matns, errors) the groups disappear from layout. */
+/* The Quran stage scrolls between two separate control bars. */
 .reader-hud { display: contents; }
-.shell.reading.immersive {
+.shell.reading.quran-reader {
   --glass: rgba(255, 255, 255, .5); --glass-edge: rgba(255, 255, 255, .75);
   --glass-shadow: 0 12px 32px rgba(20, 32, 54, .14), inset 0 1px 0 rgba(255, 255, 255, .9);
   --glass-control: rgba(20, 32, 54, .05); --glass-control-edge: rgba(20, 32, 54, .09);
-  position: relative; display: block; padding: 0; gap: 0;
+  padding-inline: 8px; gap: 6px;
 }
-[data-theme="dark"] .shell.reading.immersive {
+[data-theme="dark"] .shell.reading.quran-reader {
   --glass: rgba(14, 20, 42, .42); --glass-edge: rgba(255, 255, 255, .11);
   --glass-shadow: 0 12px 32px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .07);
   --glass-control: rgba(255, 255, 255, .07); --glass-control-edge: rgba(255, 255, 255, .12);
 }
-.shell.reading.immersive > .reader-stage {
-  position: absolute; inset: 0; border: 0 !important; border-radius: 0 !important;
-  padding-top: var(--hud-top, 130px); padding-bottom: var(--hud-bottom, 150px); scroll-padding-top: var(--hud-top, 130px);
+.shell.reading.quran-reader > .reader-stage {
+  flex: 1 1 0;
+  min-height: 0;
 }
-.shell.reading.immersive > .verse-reading-stage { padding-block: 0; }
-.shell.reading.immersive .quran-verse-scroll {
-  padding-top: calc(var(--hud-top, 130px) + 8px); padding-bottom: calc(var(--hud-bottom, 150px) + 8px);
+.shell.reading.quran-reader > .reader-hud {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  border-radius: 18px;
+  box-shadow: var(--glass-shadow);
 }
-.shell.reading.immersive .reader-hud {
-  position: absolute; left: 8px; right: 8px; z-index: 5;
-  display: flex; flex-direction: column; gap: 8px; padding: 10px;
-  background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 24px; box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);
-  transition: transform .26s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
-}
-.shell.reading.immersive .reader-hud-top { top: calc(6px + env(safe-area-inset-top)); }
-.shell.reading.immersive .reader-hud-bottom { bottom: calc(6px + env(safe-area-inset-bottom)); }
-.shell.reading.immersive.chrome-hidden .reader-hud { opacity: 0; pointer-events: none; }
-.shell.reading.immersive.chrome-hidden .reader-hud-top { transform: translateY(calc(-100% - 12px)); }
-.shell.reading.immersive.chrome-hidden .reader-hud-bottom { transform: translateY(calc(100% + 12px)); }
+.shell.reading.quran-reader .reader-toolbar { justify-content: flex-end; }
 /* Inside the glass, controls lose their opaque boxes and become lightly tinted glass too. */
-.shell.reading.immersive .reader-hud :is(.reader-head .icon-btn, .reading-display, .dock-tools .speed-trigger, .reader-visibility, .dock-tools .mic:not(.recording)) {
+.shell.reading.quran-reader .reader-hud :is(.reader-head .icon-btn, .reading-display, .dock-tools .speed-trigger, .reader-visibility, .dock-tools .mic:not(.recording)) {
   box-shadow: none !important;
 }
-.shell.reading.immersive .reader-hud :is(.reader-head .icon-btn, .reading-display, .dock-tools .speed-trigger, .reader-visibility) {
+.shell.reading.quran-reader .reader-hud :is(.reader-head .icon-btn, .reading-display, .dock-tools .speed-trigger, .reader-visibility) {
   background: var(--glass-control) !important; border: 1px solid var(--glass-control-edge) !important;
 }
-.shell.reading.immersive .reader-hud .reading-display .btn[aria-pressed="true"] { background: var(--glass-control) !important; box-shadow: inset 0 0 0 1px var(--glass-control-edge) !important; }
-.shell.reading.immersive .reader-hud .dock-tools { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0; }
-.shell.reading.immersive .reader-hud :is(.reader-status, .reader-dock) { margin: 0; padding: 0; }
-.shell.reading.immersive .reader-hud .quran-page-position { margin: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .shell.reading.immersive .reader-hud { transition: opacity .15s ease; }
-  .shell.reading.immersive.chrome-hidden .reader-hud { transform: none; }
+.shell.reading.quran-reader .reader-hud .reading-display .btn[aria-pressed="true"] { background: var(--glass-control) !important; box-shadow: inset 0 0 0 1px var(--glass-control-edge) !important; }
+.shell.reading.quran-reader .reader-hud .dock-tools { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0; }
+.shell.reading.quran-reader .reader-hud :is(.reader-status, .reader-dock) { margin: 0; padding: 0; }
+.shell.reading.quran-reader .reader-hud .quran-page-position { margin: 0; }
+.shell.reading.quran-reader .reader-hud .reader-head { min-height: 0; gap: 8px; }
+.shell.reading.quran-reader .reader-hud .reader-head .icon-btn { width: 36px; height: 36px; min-height: 36px; border-radius: 12px; font-size: 18px; }
+.shell.reading.quran-reader .reader-hud .reader-head h1 { font-size: 16px; line-height: 1.15; }
+.shell.reading.quran-reader .reader-hud .reader-head .small { font-size: 10px; }
+.shell.reading.quran-reader .reader-toolbar .reading-display {
+  flex: 0 1 auto;
+  max-width: 100%;
+  grid-template-columns: auto auto;
+  padding: 2px;
+  border-radius: 12px;
 }
-/* Compact glass: thin bars, smaller controls, the page keeps the room. */
-.shell.reading.immersive .reader-hud { padding: 6px 8px; gap: 5px; border-radius: 18px; left: 6px; right: 6px; }
-.shell.reading.immersive .reader-hud .reader-head { min-height: 0; gap: 8px; }
-.shell.reading.immersive .reader-hud .reader-head .icon-btn { width: 36px; height: 36px; min-height: 36px; border-radius: 12px; font-size: 18px; }
-.shell.reading.immersive .reader-hud .reader-head h1 { font-size: 16px; line-height: 1.15; }
-.shell.reading.immersive .reader-hud .reader-head .small { font-size: 10px; }
-.shell.reading.immersive .reader-hud .reading-display { padding: 3px; border-radius: 13px; }
-.shell.reading.immersive .reader-hud .reading-display .btn { min-height: 30px !important; padding: 3px 5px !important; border-radius: 10px !important; font-size: 12px; }
-.shell.reading.immersive .reader-hud .reader-status { min-height: 0; font-size: 9.5px; line-height: 1.3; }
-.shell.reading.immersive .reader-hud .reader-dock { gap: 3px; }
-.shell.reading.immersive .reader-hud .dock-tools { min-height: 40px; gap: 8px; }
-.shell.reading.immersive .reader-hud .dock-tools :is(.speed-trigger, .round-tool, .mic, .reader-visibility) {
+.shell.reading.quran-reader .reader-hud .reading-display .btn { min-height: 30px !important; padding: 3px 8px !important; border-radius: 9px !important; font-size: 11px; }
+.shell.reading.quran-reader .reader-hud .reader-status { min-height: 0; font-size: 9.5px; line-height: 1.3; }
+.shell.reading.quran-reader .reader-hud .reader-dock { gap: 3px; }
+.shell.reading.quran-reader .reader-hud .dock-tools { min-height: 40px; gap: 8px; }
+.shell.reading.quran-reader .reader-hud .dock-tools :is(.speed-trigger, .round-tool, .mic, .reader-visibility) {
   width: auto; min-width: 40px; height: 40px; min-height: 40px; border-radius: 13px;
 }
-.shell.reading.immersive .reader-hud .dock-tools .round-tool { padding: 8px 12px; }
-.shell.reading.immersive .reader-hud .dock-tools .mic { width: 40px; border-radius: 50%; }
-.shell.reading.immersive .reader-hud .dock-tools .reader-visibility { padding: 4px 12px; font-size: 13px; }
-.shell.reading.immersive .reader-hud .dock-tools :is(.icon, svg) { width: 19px; height: 19px; }
-.shell.reading.immersive .reader-hud .dock-tools .level { flex: 1; min-width: 30px; }
-.shell.reading.immersive .reader-hud .quran-page-position { font-size: 10px; line-height: 1.2; }
+.shell.reading.quran-reader .reader-hud .dock-tools .round-tool { padding: 8px 12px; }
+.shell.reading.quran-reader .reader-hud .dock-tools .mic { width: 40px; border-radius: 50%; }
+.shell.reading.quran-reader .reader-hud .dock-tools .reader-visibility { padding: 4px 12px; font-size: 13px; }
+.shell.reading.quran-reader .reader-hud .dock-tools :is(.icon, svg) { width: 19px; height: 19px; }
+.shell.reading.quran-reader .reader-hud .dock-tools .level { flex: 1; min-width: 30px; }
+.shell.reading.quran-reader .reader-hud .quran-page-position { font-size: 10px; line-height: 1.2; }

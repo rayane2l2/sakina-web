@@ -20,6 +20,7 @@ export const PAGE_REVIEW = Object.freeze({
   alternateEvery: 2,
   defaultBudgetMinutes: 45,
   defaultPageMinutes: 2,
+  learningMinutesPerLine: 7.5,
   timingSamples: 12,
   absenceDays: 7,
   returnGentleDays: 3,

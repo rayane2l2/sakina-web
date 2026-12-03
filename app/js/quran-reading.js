@@ -154,8 +154,18 @@ export function mountVerseBook(scroller, config, escape) {
         sheet.insertAdjacentHTML('beforeend', renderRows(end, next));
         end = next;
       }
+      config.afterScroll?.();
     });
   }, { passive: true });
+  return (id) => {
+    const index = byId.get(id);
+    if (index === undefined || (index >= start && index < end)) return;
+    start = Math.max(0, index - bookChunkSize);
+    end = Math.min(units.length, index + bookChunkSize);
+    sheet.innerHTML = renderRows(start, end);
+    const row = sheet.querySelector(`[data-verse-key="${CSS.escape(id)}"]`);
+    scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  };
 }
 
 export class QuranWordAudio {

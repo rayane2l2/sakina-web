@@ -70,7 +70,7 @@ async function init(modelId='v3.1') {
 // Every chunk is acknowledged (the page paces its microphone on it), but the decoded text
 // only crosses threads when it changed: the page then redraws far less often.
 function result(final=false){
- const r=recognizer.getResult(stream),text=r.text||'';
+ const r=recognizer.getResult(stream),text=r.text||r.tokens?.join('')||'';
  if(!final&&text===lastText){postMessage({type:'tick',id:generation});return;}
  lastText=text;postMessage({type:'result',...r,final,id:generation});
 }
@@ -96,9 +96,10 @@ self.onmessage=async({data})=>{
 
    stream.acceptWaveform(data.rate,new Float32Array(data.samples));
 
-   while(recognizer.isReady(stream))recognizer.decode(stream);
-
-   result();
+   if(recognizer.isReady(stream)){
+    do{recognizer.decode(stream);}while(recognizer.isReady(stream));
+    result();
+   }else postMessage({type:'tick',id:generation});
 
   }
 

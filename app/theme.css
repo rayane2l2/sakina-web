@@ -251,8 +251,16 @@ body.wizard-open { overflow: hidden; }
 .revision-advice[data-level="orange"] { border-color:#b75e00; }
 .revision-advice[data-level="red"] { border-color:#b42936; }
 .revision-advice small { display:block; }
-.solidity-dialog { max-height:85dvh; overflow:auto; }
-.solidity-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(28px,1fr)); gap:4px; }
+.reader-menu.solidity-dialog[open] { display:flex; flex-direction:column; width:min(calc(100% - 28px), 560px); max-height:78dvh; overflow:hidden; }
+.solidity-header { flex:none; }
+.solidity-header h2 { margin:0; }
+.solidity-content { overflow:auto; min-height:0; padding:4px 2px 12px; }
+.solidity-content > p { margin:4px 0 10px; }
+.solidity-legend { display:flex; flex-wrap:wrap; gap:6px 12px; margin-bottom:12px; font-size:11px; }
+.solidity-legend > span { display:flex; align-items:center; gap:5px; }
+.solidity-legend .solidity-cell { width:9px; min-height:9px; }
+.solidity-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(34px,1fr)); gap:5px; }
+.similar-verse-tools { margin-top:6px; font-size:13px; }
 .solidity-cell { display:grid; place-items:center; min-height:28px; background:var(--soft,#f2f4f6); border:1px solid #aab6c5; border-radius:4px; font-size:10px; }
 .solidity-cell.ancrage { background:#e8ebfd; color:#263576; }
 .solidity-cell.liaison { background:#d9ecfb; color:#103e63; }
@@ -351,3 +359,28 @@ body.wizard-open { overflow: hidden; }
   .wizard-shell .guide-pace-options .guide-choice { margin-block: 3px; }
   .wizard-shell .guide-book-stage input[type=number] { margin-top: 4px; }
 }
+.recitation-status { display: block; text-align: center; font-size: 11px; }
+.recitation-status:has(#engine-status:empty):has(#voice-feedback:empty) { min-height: 0; margin: 0; }
+.recitation-status #listen-status { display: none; }
+.recitation-status #voice-feedback .error { margin: 3px 0 0; }
+.recitation-dock .dock-tools { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; justify-items: center; gap: 4px; position: relative; }
+.recitation-dock .dock-tools:has(.reveal-tool:not([hidden])) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.recitation-dock .dock-tools .level { position: absolute; grid-column: 3 / 4; bottom: 3px; width: 75%; pointer-events: none; }
+.recitation-dock .dock-tools :is(.mic, .round-tool, .reader-visibility, .reveal-tool) {
+  box-shadow: 0 3px 0 rgb(30 60 120 / 22%);
+  transition: transform 120ms, box-shadow 120ms;
+}
+.recitation-dock .dock-tools :is(.mic, .round-tool, .reader-visibility, .reveal-tool):active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgb(30 60 120 / 22%);
+}
+.recitation-dock .dock-tools :is(.reader-visibility, .reveal-tool) {
+  min-height: 44px;
+  min-width: 0;
+  padding-inline: 5px;
+  border-radius: 15px;
+  font-size: 11px;
+}
+.recitation-dock [hidden] { display: none !important; }
+.quran-verse-scroll .recitation-hidden,
+.quran-verse-scroll.recitation-veiled :is(.quran-book-basmala, .quran-pause) { visibility: hidden; }

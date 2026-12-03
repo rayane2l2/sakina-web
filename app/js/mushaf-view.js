@@ -35,8 +35,9 @@ async function loadPage(n) {
   cache.set(n, page);
   // A handful of pages, not the entire mushaf, stays in WASM memory.
   if (cache.size > 6) {
-    const key = cache.keys().next().value;
-    if (key !== n && !current?.canvases.some(entry=>entry.page===cache.get(key))) {
+    const key = [...cache.keys()].find(key => key !== n &&
+      !current?.canvases.some(entry => entry.page === cache.get(key)));
+    if (key !== undefined) {
       cache.get(key).free();
       cache.delete(key);
     }
@@ -114,12 +115,15 @@ export function redrawMushaf() {
     "learning-ornament": color("learning-ornament", "#8b98ae"),
     "accent": color("accent", "#2857b6"),
   };
-  const states = new Map();
-  let i = 0;
-  for (const u of current.units)
-    for (const w of u.wordRefs || []) {
-      states.set(wordKey(w), current.statuses[i++]?.status || "waiting");
-    }
+  let states = current.statuses;
+  if (!(states instanceof Map)) {
+    let i = 0;
+    states = new Map();
+    for (const u of current.units)
+      for (const w of u.wordRefs || []) {
+        states.set(wordKey(w), current.statuses[i++]?.status || "waiting");
+      }
+  }
   for (const entry of current.canvases) {
     const { page, canvas, from, dpr, scale, keys, chosen } = entry,
       c = canvas.getContext("2d"),
@@ -257,16 +261,19 @@ export function updateMushafLearning(learning, hidden) {
     redrawMushaf();
   }
 }
-export function updateMushaf(statuses, hidden) {
-  if (current) {
+export function updateMushaf(statuses, hidden, revealedAyahs, revealRecognized) {
+  if (current?.stage.isConnected) {
     if (
       current.hidden === hidden &&
-      statuses.length === current.statuses.length &&
-      statuses.every((s, i) => s.status === current.statuses[i]?.status)
+      current.revealedAyahs === revealedAyahs &&
+      current.revealRecognized === revealRecognized &&
+      statuses === current.statuses
     )
       return;
     current.statuses = statuses;
     current.hidden = hidden;
+    current.revealedAyahs = revealedAyahs;
+    current.revealRecognized = revealRecognized;
     redrawMushaf();
   }
 }

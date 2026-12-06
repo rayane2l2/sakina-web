@@ -85,41 +85,27 @@ test("verse layout keeps word and ayah playback simple, with sizing in the menu 
   assert.match(html, /lang="ar"/);
   assert.doesNotMatch(html, /translation|tafsir|hide-text|veiled/);
 });
-test("the dock keeps the same visibility controls in both Quran modes", () => {
-  const model = {
-    corpus: "quran",
-    voice: { status: "idle" },
-    playbackRate: 1,
-    session: false,
-    sheets: 1,
-  };
-  const verses = readingView(
-    { ...model, verseMode: true, verseHTML: "<p>Text</p>" },
-    helpers,
-  );
-  assert.match(verses, /Mushaf/);
-  assert.match(verses, /Arabe \+ phonétique/);
-  assert.match(verses.split("<footer")[1], /data-action="hide-text"/);
-  assert.match(verses.split("<footer")[1], /data-action="reveal-next"[^>]*hidden/);
-  const mushaf = readingView({ ...model, hidden: true }, helpers),
-    toolbar = mushaf.split('class="reader-toolbar"')[1].split("<main")[0],
-    dock = mushaf.split("<footer")[1];
-  assert.doesNotMatch(toolbar, /hide-text|show-text|reveal-next/);
-  assert.match(dock, /data-action="show-text"/);
-  assert.match(dock, /class="dock-tools">[\s\S]*data-action="reveal-next"/);
+test("the eye is in the header in both Quran modes", () => {
+  const model = {corpus:"quran",voice:{status:"idle"},playbackRate:1,session:false,sheets:1};
+  for (const hidden of [false,true]) {
+    const html = readingView({...model,hidden,verseMode:!hidden},helpers);
+    const header = html.split("</header>")[0];
+    assert.match(header,/Mushaf/);
+    assert.match(header,/Phonétique/);
+    assert.ok(header.includes(hidden ? "Afficher le texte" : "Cacher le texte"));
+    assert.doesNotMatch(html.split("<footer")[1], /reader-visibility/);
+  }
 });
-test("Quran review keeps page rating in the options menu and reveal in the microphone bar", () => {
+test("Quran review validates the whole portion from the dock", () => {
   const html = readingView({
-    corpus: "quran", session: true, practiceKind: "review", phase: "recite",
-    recognitionAllowed: true, hidden: true, voice: { status: "idle" },
-    pageReview: { page: 588, index: 0, total: 1, verses: [] },
-    stepIndex: 0, stepCount: 1, playbackRate: 1,
+    corpus:"quran",session:true,practiceKind:"review",phase:"recite",
+    recognitionAllowed:true,hidden:true,voice:{status:"idle"},
+    pageReview:{page:582,index:0,total:5},stepIndex:2,stepCount:11,playbackRate:1,
   }, helpers);
   const dock = html.split("<footer")[1].split("</footer>")[0];
-  const options = html.split('<dialog id="reader-menu"')[1].split("</dialog>")[0];
-  assert.match(dock, /data-action="microphone"[\s\S]*data-action="reveal-next"/);
-  assert.doesNotMatch(dock, /open-ratings|Noter la page/);
-  assert.match(options, /data-action="open-ratings"/);
+  assert.match(dock,/data-action="reveal-next"[\s\S]*data-action="validate-portion"[\s\S]*data-action="microphone"/);
+  assert.match(html,/role="progressbar"[^>]*aria-valuenow="2"/);
+  assert.doesNotMatch(html,/Noter la page|open-ratings|3\/11/);
 });
 test("word ranges load lazily, are reused per chapter, retry failed fetches and never invent a missing boundary", async () => {
   let calls = 0,

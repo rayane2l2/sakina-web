@@ -548,15 +548,17 @@ dialog .btn { border-radius: 16px !important; font-weight: 800; }
 /* Map tabs share the action colour so the selected tab stays readable in dark mode. */
 .app-screen .map-tab.selected { background: var(--f-action); border-color: var(--f-action); color: #fff; box-shadow: 0 3px 0 var(--f-brand-deep); }
 
-/* Recitation feedback: only the colour of the letters changes, green when right, red when wrong. */
-:root { --mushaf-heard: #0b7a43; --mushaf-check: #c62828; }
-:root[data-theme="dark"] { --mushaf-heard: #6fdc9c; --mushaf-check: #ff8a80; }
-:is(.word, .phonetic-word):is(.heard, .check), .quran-word:is(.is-heard, .is-check) {
-  background: transparent !important; box-shadow: none !important; text-decoration: none !important;
+/* The letter colour and underline distinguish the two recitation cues. */
+:root { --mushaf-heard: #1846ad; --mushaf-check: #8a3300; --mushaf-check-bg: #ffedd7; }
+:root[data-theme="dark"] { --mushaf-heard: #b5caff; --mushaf-check: #ffc085; --mushaf-check-bg: #4a2c18; }
+.quran-word:is(.is-heard, .is-check) { text-underline-offset: .23em; }
+.quran-word.is-heard, [data-theme="dark"] .quran-book-sheet .quran-word.is-heard {
+  color: var(--mushaf-heard) !important; text-decoration: underline !important;
 }
-.word.check::after { content: none !important; }
-:is(.word, .phonetic-word).heard, .quran-word.is-heard, [data-theme="dark"] .quran-book-sheet .quran-word.is-heard { color: var(--mushaf-heard) !important; }
-:is(.word, .phonetic-word).check, .quran-word.is-check, [data-theme="dark"] .quran-book-sheet .quran-word.is-check { color: var(--mushaf-check) !important; }
+.quran-word.is-check, [data-theme="dark"] .quran-book-sheet .quran-word.is-check {
+  color: var(--mushaf-check) !important; background: var(--mushaf-check-bg) !important;
+  text-decoration: underline wavy !important;
+}
 .quran-word.is-check .tajweed-segment, .quran-word.is-heard .tajweed-segment { color: inherit !important; }
 .reader-menu .legend .legend-heard { color: var(--mushaf-heard); font-weight: 800; }
 .reader-menu .legend .legend-check { color: var(--mushaf-check); font-weight: 800; }
@@ -625,3 +627,37 @@ dialog .btn { border-radius: 16px !important; font-weight: 800; }
 .shell.reading.quran-reader .reader-hud .dock-tools :is(.icon, svg) { width: 19px; height: 19px; }
 .shell.reading.quran-reader .reader-hud .dock-tools .level { flex: 1; min-width: 30px; }
 .shell.reading.quran-reader .reader-hud .quran-page-position { font-size: 10px; line-height: 1.2; }
+.quran-reader .reader-hud .quran-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 3px 5px;
+  align-items: center;
+}
+.quran-reader .quran-heading .small { grid-column: 2 / -1; }
+.shell.reading.quran-reader .quran-heading .reading-display { grid-template-columns: auto auto; }
+.shell.reading.quran-reader .quran-heading .reading-display .btn { padding-inline: 4px !important; }
+.shell.reading.quran-reader .quran-heading .icon-btn { width: 32px; }
+.shell.reading.quran-reader .quran-heading .icon-btn svg { width: 18px; height: 18px; }
+.quran-reader .reader-hud .portion-progress { height: 7px; margin: 1px 0 0; }
+.dock-secondary { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.shell.reading.quran-reader .reader-hud .quran-dock-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 3px;
+}
+.quran-dock-tools .dock-secondary { grid-column: 1; justify-self: start; }
+.quran-dock-tools .dock-microphone { grid-column: 3; grid-row: 1; justify-self: end; position: relative; }
+.shell.reading.quran-reader .quran-dock-tools .dock-secondary > .btn { padding-inline: 4px; min-width: 30px; width: 32px; }
+.shell.reading.quran-reader .quran-dock-tools .dock-microphone .mic {
+  width: 50px; height: 50px; color: #fff; background: #c7382b; box-shadow: 0 3px 0 #93271d !important;
+}
+.shell.reading.quran-reader .quran-dock-tools .dock-microphone .level {
+  position: absolute; bottom: 1px; left: 12%; width: 76%; min-width: 0;
+}
+.quran-dock-tools .portion-validate {
+  grid-column: 2; grid-row: 1;
+  min-width: 106px; min-height: 52px; padding: 8px 15px;
+  color: white; background: #137c48; border: 0; border-radius: 16px;
+  box-shadow: 0 4px 0 #095b33; font-size: 16px; font-weight: 900;
+}
+.quran-dock-tools .portion-validate:active { transform: translateY(2px); }

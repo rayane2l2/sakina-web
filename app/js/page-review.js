@@ -156,3 +156,15 @@ export function commitPageReviews(programme, reviews, date, eventId) {
   }
   return Object.keys(changes).length ? {...programme, pageState: {...previous, ...changes}} : programme;
 }
+
+export function portionReviewRatings(pages, note, pageIndex, usualMinutes, elapsed) {
+  const shares = pages.map(page => {
+    const total = pageIndex[page.page - 1]?.lines.reduce((n, line) => n + line.words.length, 0) || 0;
+    return total ? page.words.length / total * (page.repetitions || 1) : 0;
+  });
+  const totalShare = shares.reduce((sum, share) => sum + share, 0);
+  const minutesPerPage = totalShare > 0 && elapsed >= .12 && elapsed <= 20 ? elapsed / totalShare : 0;
+  return pages.map((page, index) => ({
+    ...page, ...note, minutesPerPage, budgetCost: usualMinutes * shares[index],
+  }));
+}

@@ -107,6 +107,7 @@ export function redrawMushaf() {
     "focus": color("focus", "#e8efff"),
     "check": color("check", "#c62828"),
     "heard": color("heard", "#0b7a43"),
+    "check-bg": color("check-bg", "#ffedd7"),
     "ink": color("ink", "#17253b"),
     "ornament": color("ornament", "#7c7357"),
     "focus-soft": color("focus-soft", "#edf3fe"),
@@ -149,6 +150,12 @@ export function redrawMushaf() {
           current.revealRecognized,
         );
       if (masked) continue;
+      if (status === "check") {
+        c.fillStyle = palette["check-bg"];
+        c.beginPath();
+        c.roundRect(b.x, b.y, b.width, b.height, 2);
+        c.fill();
+      }
       if (current.playingWord === `${w.surah}:${w.ayah}:${w.word}`) {
         c.fillStyle = palette["focus"];
         c.beginPath();
@@ -159,6 +166,17 @@ export function redrawMushaf() {
         c.beginPath();
         c.moveTo(b.x, b.y + b.height);
         c.lineTo(b.x + b.width, b.y + b.height);
+        c.stroke();
+      }
+      if (status === "heard" || status === "check") {
+        const y = b.y + b.height;
+        c.strokeStyle = palette[status];
+        c.lineWidth = 1.3;
+        c.beginPath();
+        c.moveTo(b.x, y);
+        for (let x = 2; x < b.width; x += 2)
+          c.lineTo(b.x + x, y + (status === "check" && x % 4 ? 2 : 0));
+        c.lineTo(b.x + b.width, y);
         c.stroke();
       }
     }

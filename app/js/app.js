@@ -83,13 +83,13 @@ import {
   followUnit,
 } from "./listen-flow.js";
 import { macroPlan, completeMacroReview } from "./macro-plan.js";
-import { readingView } from "./reader-view.js";
+import { readingView, visibilityIcon } from "./reader-view.js";
 import { circuitPlan, circuitOrder, maintenanceCycle, normalMaintenanceCycle } from "./revision-circuits.js";
 import { PAGE_REVIEW as reviewRules } from "./revision-settings.js";
 import { fitCircuitBudget, forecastReview, pageMinutes, returnStatus, revisionAdvice, reviewMinutes } from "./revision-support.js";
 import { circuitMatnPlan, milestonePlan, rateMatnPortion, solidityGrid, weeklyPractice } from "./revision-practice.js";
 import { eligibleMaintenancePages } from "./recitation-validation.js";
-import { pageCoverage, migratePageState, addLearnedPages, commitPageReviews, PAGE_RATINGS, seedProgrammeReview, startReviewCircuits, masteryRating } from "./page-review.js";
+import { pageCoverage, migratePageState, addLearnedPages, commitPageReviews, PAGE_RATINGS, seedProgrammeReview, startReviewCircuits, masteryRating, portionReviewRatings } from "./page-review.js";
 import {
   learningTargets,
   listeningGoal,
@@ -164,6 +164,7 @@ const esc = (s) =>
       ],
   );
 const icons = {
+  bulb: '<path d="M9 18h6m-5 4h4M9 15c0-1-3-2.7-3-6a6 6 0 0 1 12 0c0 3.3-3 5-3 6"/>',
   home: '<path d="M3.5 10.5 12 3l8.5 7.5v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9 20.5v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"/>',
   book: '<path d="M12 5C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 1zm0 0v16"/>',
   layers: '<path d="m12 3 10 6-10 6L2 9zm-9 11 9 5 9-5M3 18l9 5 9-5"/>',
@@ -1313,9 +1314,21 @@ function readerView() {
     s = section(corpus, !session ? reader.sid : units[0].id.split(":")[0]),
     sheets = readerSheets();
   const pageReview = currentPageReview();
+  const review = corpus === "quran" && session?.current.kind === "review";
+  const refs = review ? units.flatMap(unit => unit.wordRefs || []) : [];
+  const sections = new Set(refs.map(word => word.s));
   reader.sheet = Math.max(0, Math.min(reader.sheet || 0, sheets.length - 1));
   const hidden = isHidden(),
     sheet = sheets[reader.sheet];
+  const pages = sheets.map(item => item.page);
+  const firstPage = pages[0], lastPage = pages.at(-1);
+  const pageLabel = pages.length === 1 ? `p. ${firstPage}`
+    : `Pages ${pages.length === lastPage - firstPage + 1 ? firstPage + "–" + lastPage : pages.join(", ")}`;
+  const firstVerse = refs[0]?.a, lastVerse = refs.at(-1)?.a;
+  const verseLabel = sections.size === 1 && firstVerse
+    ? firstVerse === lastVerse ? ` · Verset ${firstVerse}` : ` · Versets ${firstVerse}–${lastVerse}`
+    : "";
+  const repeatLabel = pageReview?.repetitions > 1 ? ` · À réciter ${pageReview.repetitions} fois` : "";
   return readingView(
     {
       corpus,
@@ -1340,11 +1353,11 @@ function readerView() {
             )
           : "",
       swipeHint: false,
-      title: session?.current.dailyMatn ? corpusName(corpora[corpus]) : s.name,
+      title: sections?.size > 1 ? "Révision" : session?.current.dailyMatn ? corpusName(corpora[corpus]) : s.name,
       subtitle: session?.current.dailyMatn
         ? "Tout l’acquis · récitation quotidienne"
         : corpus === "quran"
-          ? `Page ${sheet.page} · ${session ? (session.current.kind === "review" ? "révision" : "portion du jour") : "lecture libre"}`
+          ? review ? pageLabel + verseLabel + repeatLabel : `Page ${sheet.page} · ${session ? "portion du jour" : "lecture libre"}`
           : `${unitName(corpora[corpus].unit)} ${units[0].n}${units.length > 1 ? "–" + units.at(-1).n : ""} · ${s.name}`,
       session: Boolean(session),
       pageReview: pageReview && {
@@ -1637,7 +1650,8 @@ function prepareRecitation() {
 
 function updateReviewLocation(page) {
   const label = root.querySelector(".reader-head .small");
-  if (label) label.textContent = `Page ${page} · révision`;
+  if (label?.textContent.startsWith("Page ") && !label.textContent.startsWith("Pages "))
+    label.textContent = `Page ${page} · révision`;
 }
 function followRecitation(scope, index) {
   const ref = scope.refs[index], page = scope.pages[index];
@@ -1688,7 +1702,7 @@ function updateVisibilityControls() {
   if (!toggle) return;
   const hidden = isHidden();
   toggle.dataset.action = hidden ? "show-text" : "hide-text";
-  toggle.textContent = hidden ? "Afficher" : "Cacher";
+  toggle.innerHTML = visibilityIcon(hidden);
   toggle.setAttribute("aria-label", hidden ? "Afficher le texte" : "Cacher le texte");
   const reveal = root.querySelector('[data-action="reveal-next"]');
   if (reveal) reveal.hidden = !hidden;
@@ -1873,8 +1887,8 @@ function updateVoiceDOM() {
   const feedback = document.querySelector("#voice-feedback");
   if (feedback) feedback.innerHTML = root.querySelector(".recitation-status") && !voice.error ? "" : feedbackHTML();
   const mic = document.querySelector(".mic");
-  const rating = root.querySelector('[data-action="open-ratings"]');
-  if (rating) rating.disabled = voiceBusy() || Boolean(playing);
+  const validation = root.querySelector('[data-action="validate-portion"]');
+  if (validation) validation.disabled = ["loading", "finishing", "file"].includes(voice.status);
   const mastery = document.querySelector('[data-action="mastery-confirm"]');
   if (mastery)
     mastery.disabled = !canCompleteLesson({
@@ -2381,24 +2395,20 @@ async function recordPageRating(rating, source = "seul") {
   const lesson = session, coverage = currentPageReview();
   if (!coverage || !Object.hasOwn(PAGE_RATINGS, rating) || ratingInProgress) return;
   ratingInProgress = true;
-  const verses = Array.from(root.querySelectorAll("#page-review-verses input:checked"), el => el.value);
-  const selectedPage = root.querySelector("#page-review-verses")?.dataset.page;
   try {
     stopPlayback();
+    if (lesson.corpus === "quran" && voice.status === "listening") await resetVoice();
     if (voiceBusy() || session !== lesson) return;
     const eventId = lesson.pageReviewId || crypto.randomUUID();
     const date = day();
-    const note = {date,eventId,source,circuit:lesson.current.circuit,rating,
-      verses:Number(selectedPage) === coverage.page ? verses : []};
-    const wordCount = lesson.corpus === "quran" ? pageIndex[coverage.page-1].lines.reduce((sum,line)=>sum+line.words.length,0) : 0;
+    const note = {date,eventId,source,circuit:lesson.current.circuit,rating};
+    const pending = reviewPages().filter(page => !lesson.ratedPages?.includes(page.page));
     const elapsed = (Date.now() - (lesson.reviewStartedAt || Date.now())) / 60000;
-    const measured = source === "seul" && !lesson.reviewAudioUsed && elapsed >= .12 && elapsed <= 20 && wordCount
-      ? elapsed * wordCount / (coverage.words.length * (coverage.repetitions || 1)) : 0;
     const updated = {...(lesson.corpus === "quran"
-      ? commitPageReviews(lesson.program,[{...coverage,...note,minutesPerPage:measured,
-        budgetCost:wordCount ? pageMinutes(lesson.program.pageState)*coverage.words.length/wordCount*(coverage.repetitions||1) : 0}],date,eventId)
+      ? commitPageReviews(lesson.program, portionReviewRatings(pending, note, pageIndex,
+          pageMinutes(lesson.program.pageState), source === "seul" && !lesson.reviewAudioUsed ? elapsed : 0), date, eventId)
       : rateMatnPortion(lesson.program,circuitMatnPlan(lesson.program,date,M,id=>findUnit(lesson.corpus,id)).state[coverage.page],coverage,note)),lastStudyOn:date};
-    const ratedPages = [...(lesson.ratedPages || []), coverage.page];
+    const ratedPages = [...(lesson.ratedPages || []), ...pending.map(page => page.page)];
     const nextPage = reviewPages().find(({page}) => !ratedPages.includes(page));
     const nextSheet = nextPage ? Math.max(0, readerSheets().findIndex(sheet => sheet.page === nextPage.page)) : reader.sheet;
     const nextLesson = {...lesson, program: updated, pageReviewId: eventId, ratedPages,reviewStartedAt:Date.now(),reviewAudioUsed:false,pageRetries:0};
@@ -2463,19 +2473,11 @@ async function action(el) {
     toast("On reprend depuis le début. Réécoute si besoin, puis récite à nouveau.");
     return;
   }
-  if (a === "rate-page") {
-    await recordPageRating(el.dataset.rating, root.querySelector("#page-review-source")?.value || "seul");
-    return;
-  }
   if (a === "exercise-missed" && session?.current.exerciseKind === "random") {
     stopPlayback();
     await resetVoice();
     session.exerciseMissed = true;
     await advanceMastered();
-    return;
-  }
-  if (a === "prayer-review") {
-    await recordPageRating("clean","priere");
     return;
   }
   if (a === "open-solidity") {
@@ -2506,36 +2508,8 @@ async function action(el) {
     }
     return;
   }
-  if (a === "mark-page-verses") {
-    const dialog = root.querySelector("#page-review-verses");
-    if (dialog && !dialog.dataset.prefilled) {
-      const words = currentUnits().flatMap(unit => unit.wordRefs || []);
-      const flagged = new Set(words.filter((_,i) => cues().get(wordKey(words[i])) === "check").map(w => `${w.s}:${w.a}`));
-      for (const box of dialog.querySelectorAll("input[type=checkbox]")) if (flagged.has(box.value)) box.checked = true;
-      dialog.dataset.prefilled = "1";
-    }
-    dialog?.showModal();
-    return;
-  }
-  if (a === "open-ratings") {
-    root.querySelector("#reader-menu")?.close();
-    root.querySelector("#page-ratings")?.showModal();
-    return;
-  }
-  if (a === "close-ratings") {
-    root.querySelector("#page-ratings")?.close();
-    root.querySelector('[data-action="reader-menu"]')?.focus();
-    return;
-  }
-  if (a === "close-page-verses") {
-    root.querySelector("#page-review-verses")?.close();
-    return;
-  }
   if (a === "show-page-to-rate") {
-    if (session?.corpus === "quran") {
-      root.querySelector("#page-ratings")?.close();
-      scrollToPageReview(currentPageReview());
-    }
+    if (session?.corpus === "quran") scrollToPageReview(currentPageReview());
     return;
   }
   if (a === "reminder-test") {
@@ -3076,7 +3050,15 @@ async function action(el) {
   if (a === "restart-step") {
     if (session) await listen(undefined, true);
   }
-  if (a === "mastery-confirm") {
+  if (a === "validate-portion" && currentPageReview()) {
+    await recordPageRating(masteryRating({ retries: session.pageRetries, audioUsed: session.reviewAudioUsed }));
+    return;
+  }
+  if (a === "mastery-confirm" || a === "validate-portion") {
+    if (a === "validate-portion") {
+      stopPlayback();
+      if (voice.status === "listening") await resetVoice();
+    }
     if (
       !session ||
       !canCompleteLesson({

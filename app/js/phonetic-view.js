@@ -21,10 +21,10 @@ export function readingDisplay(button, {options, mode, action, label}) {
       'data-mode="' + value + '" aria-pressed="' + (mode === value) + '"'),
     ).join('') + '</div>';
 }
-export function readingTabs(mode, button, corpus = 'quran') {
+export function readingTabs(mode, button, corpus = 'quran', compact = false) {
   const quran = corpus === 'quran';
   return readingDisplay(button, {
-    options: quran ? [['mushaf', 'Mushaf'], ['verses', 'Arabe + phonétique']] :
+    options: quran ? [['mushaf', 'Mushaf'], ['verses', compact ? 'Phonétique' : 'Arabe + phonétique']] :
       [['text', 'Arabe'], ['phonetic', 'Phonétique']],
     mode,
     action: quran ? 'quran-reading-mode' : 'matn-reading-mode',

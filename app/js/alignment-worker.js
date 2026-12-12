@@ -1,6 +1,6 @@
 import {StreamingAlignment,wordsStatus} from './alignment.js';
 import {ReadingAlignment} from './reading-position.js';
-import {RecitationTracker} from './recitation-tracker.js';
+import {RecitationTracker} from '../domain/recitation-tracker.js';
 let reference,matcher;
 let tracker;
 const reading=new ReadingAlignment();

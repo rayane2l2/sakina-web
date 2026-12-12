@@ -1,6 +1,6 @@
-import {readingTabs,phoneticPendingHTML} from './phonetic-view.js';
-import { canRecite, canCompleteLesson } from "./lesson-core.js";
-import { listeningProgress } from "./listen-flow.js";
+import {readingTabs,phoneticPendingHTML} from '../js/phonetic-view.js';
+import { canRecite, canCompleteLesson } from "../domain/lesson-core.js";
+import { listeningProgress } from "../js/listen-flow.js";
 import { speedDialog, speedTrigger } from "./speed-control.js";
 
 // Learning deliberately has its own small surface; review keeps its optional tools.

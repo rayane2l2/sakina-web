@@ -1,4 +1,4 @@
-import {cleanMatnText} from './matn-format.js';
+import {cleanMatnText} from '../js/matn-format.js';
 export const MATN_SPECS = Object.freeze([
   {id:'mukhtasar-al-harari',name:'Le Moukhtasar de ʿAbdallah al-Harari',shortTitleAr:'مختصر عبد الله الهرري',file:'mukhtasar-al-harari',unit:'passage',audioRevision:'0de7a6279891'},
   {id:'nawawi-ar', name:'Les 40 hadiths de l’imam An-Nawawi', file:'nawawi-ar', unit:'hadith'},

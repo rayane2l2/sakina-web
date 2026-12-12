@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {RecitationTracker, recitationReveal} from "../app/js/recitation-tracker.js";
+import {RecitationTracker, recitationReveal} from "../app/domain/recitation-tracker.js";
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 const pages = read("../app/data/page-index.json");

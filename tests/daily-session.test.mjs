@@ -1,4 +1,4 @@
-import { previousScreen } from "../app/js/navigation.js";
+import { previousScreen } from "../app/domain/navigation.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -8,7 +8,7 @@ import {
   restoreLesson,
   remainingSurahVerses,
   quranLessonPortion,
-} from "../app/js/daily-session.js";
+} from "../app/domain/daily-session.js";
 import {
   createPractice,
   practiceAnswer,

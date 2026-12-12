@@ -1,4 +1,4 @@
-import { REMINDER_OWNER, reminderAgenda } from "./reminders-core.js";
+import { REMINDER_OWNER, reminderAgenda } from "../domain/reminders-core.js";
 // Bridge is injected only inside Capacitor. No web push or permission prompt on boot.
 export async function nativeReminders() {
   if (!globalThis.Capacitor?.isNativePlatform?.()) return null;

@@ -1,8 +1,8 @@
-import {cleanMatnText} from './matn-format.js';
-import {setMatnTransliterations, setTransliterations} from './transliteration.js';
-import { MATN_SPECS, buildImportedMatn } from "./matn-corpus.js";
-import { buildPageUnits, splitPageUnits } from "./page-core.js";
-import { buildMacroIndex } from "./macro-plan.js";
+import {cleanMatnText} from '../js/matn-format.js';
+import {setMatnTransliterations, setTransliterations} from '../js/transliteration.js';
+import { MATN_SPECS, buildImportedMatn } from "../domain/matn-corpus.js";
+import { buildPageUnits, splitPageUnits } from "../domain/page-core.js";
+import { buildMacroIndex } from "../domain/macro-plan.js";
 export let corpora,
   phonetics,
   pageIndex,

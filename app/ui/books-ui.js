@@ -1,20 +1,20 @@
-import { readingDisplay } from './phonetic-view.js';
-import { calendarDay, createDeadline, deadlineSummary, formatDeadline, requireDeadlineCapacity } from './deadline-plan.js';
+import { readingDisplay } from '../js/phonetic-view.js';
+import { calendarDay, createDeadline, deadlineSummary, formatDeadline, requireDeadlineCapacity } from '../domain/deadline-plan.js';
 import {
   programmeGroups,
   dailyCandidates,
   questionSummary,
-} from "./programme-ux.js";
-import { bookMemory, rememberBook, forgetBook, isFinishedBookSession } from "./session-memory.js";
-import { bookContentHTML } from "./book-content.js";
-import { loadBookStudy, saveBookStudy } from "./books-store.js";
-import { bookCardStatus, mapSections } from "./gamification.js";
+} from "../js/programme-ux.js";
+import { bookMemory, rememberBook, forgetBook, isFinishedBookSession } from "../domain/session-memory.js";
+import { bookContentHTML } from "../js/book-content.js";
+import { loadBookStudy, saveBookStudy } from "../adapters/books-store.js";
+import { bookCardStatus, mapSections } from "../domain/gamification.js";
 import {
   createPractice,
   practiceAnswer,
   shufflePractice,
   swipeAnswer,
-} from "./book-practice.js";
+} from "../js/book-practice.js";
 import { speedDialog, speedTrigger } from "./speed-control.js";
 import {
   emptyStudy,
@@ -29,7 +29,7 @@ import {
   validateBookStudy,
   migrateCloserReviews,
   undoBookGrade,
-} from "./books-core.js";
+} from "../domain/books-core.js";
 const E = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,

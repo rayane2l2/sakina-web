@@ -1,13 +1,20 @@
-import { deadlineQuota, formatDeadline, memoDeadlineWork } from './deadline-plan.js';
-import { corpusName } from './matn-corpus.js';
-import {boundedQuranPlan,completeQuranRotation,registerLongCompletion,seedLongSurahs,completionReview,QURAN_PLAN_VERSION} from './quran-plan.js';
+import {homeScreen} from "../ui/screens/home.js";
+import {planFor} from "../application/plan.js";
+import {dailyStatus,itemKey,hasWorkNow,stoppedOn} from "../application/goals.js";
+import {navigation} from "../ui/components/nav.js";
+import {button,title} from "../ui/components/base.js";
+import {listenScreen,mountMix,closeMix,mixActive} from "../ui/screens/listen.js";
+import {effects,effectSettings} from "../ui/effects.js";
+import { formatDeadline } from '../domain/deadline-plan.js';
+import { corpusName } from '../domain/matn-corpus.js';
+import { completeQuranRotation, registerLongCompletion, seedLongSurahs, QURAN_PLAN_VERSION } from '../domain/quran-plan.js';
 import {matnTextHTML, matnUnitTextHTML, versePartsHTML} from './matn-format.js';
 import {phoneticCorpus,phoneticUnit,unitPhonetic} from './transliteration.js';
-import {createProgramWizard} from './program-wizard.js';
-import { createOfflineStore } from "./offline-cache.js";
-import { readingPlace } from "./review-continuation.js";
-import { recitationReveal } from "./recitation-tracker.js";
-import { wordVoice } from "./quran-audio-sync.js";
+import {createProgramWizard} from '../ui/program-wizard.js';
+import { createOfflineStore } from "../adapters/offline-cache.js";
+import { readingPlace } from "../domain/review-continuation.js";
+import { recitationReveal } from "../domain/recitation-tracker.js";
+import { wordVoice } from "../domain/quran-audio-sync.js";
 import {
   quranReadingMode,
   quranTextSize,
@@ -25,14 +32,14 @@ import {
   regroupRemainingReviews,
   reviewRecitationUnits,
   reviewRangeLabel,
-} from "./review-flow.js";
+} from "../domain/review-flow.js";
 import {
   reminderSettings,
   validateReminders,
   localDay,
-} from "./reminders-core.js";
-import { nativeReminders, createReminderService } from "./reminders-service.js";
-import { remindersView } from "./reminders-view.js";
+} from "../domain/reminders-core.js";
+import { nativeReminders, createReminderService } from "../adapters/reminders-service.js";
+import { remindersView } from "../ui/reminders-view.js";
 import { bindQuranPages, nextQuranPage } from "./quran-page-gesture.js";
 import {
   programmeGroups,
@@ -43,25 +50,15 @@ import {
   lessonMemory,
   rememberLesson,
   forgetLesson,
-} from "./session-memory.js";
-import { previousScreen } from "./navigation.js";
+} from "../domain/session-memory.js";
+import { previousScreen } from "../domain/navigation.js";
 import {
   readSelectionFields,
   selectedProgramUnits,
   selectionFields,
-} from "./program-selection.js";
-import {
-  firstDayPlan,
-  orderedLessonSteps,
-  lessonCheckpoint,
-  reopenEarlyLesson,
-  restoreLesson,
-  confirmedLessonUnits,
-  remainingSurahVerses,
-  extraLessonUnits,
-  quranLessonPortion,
-} from "./daily-session.js";
-import { createBooksUI } from "./books-ui.js";
+} from "../domain/program-selection.js";
+import { orderedLessonSteps, lessonCheckpoint, reopenEarlyLesson, restoreLesson, confirmedLessonUnits, remainingSurahVerses, extraLessonUnits, quranLessonPortion } from "../domain/daily-session.js";
+import { createBooksUI } from "../ui/books-ui.js";
 import {
   applyKnowledgeRows,
   knowledgeGroups,
@@ -69,35 +66,28 @@ import {
   readKnownRanges,
   validateKnowledgeRows,
   priorLearningFields,
-} from "./prior-learning.js";
-import { brand } from "./brand.js";
-import { bindSpeedControls, openSpeed } from "./speed-control.js";
-import { hasUnitAudio } from "./matn-corpus.js";
+} from "../domain/prior-learning.js";
+import { brand } from "../ui/brand.js";
+import { bindSpeedControls, openSpeed } from "../ui/speed-control.js";
+import { hasUnitAudio } from "../domain/matn-corpus.js";
 import { ErrorStreak, SpeechAttempts } from "./recitation-feedback.js";
 import { normalizeModel, modelLabel, modelPicker } from "./model-choice.js";
-import { unitsFromAyah, wordKey } from "./page-core.js";
+import { unitsFromAyah, wordKey } from "../domain/page-core.js";
 import { learningWords, playbackPage } from "./mushaf-learning.js";
 import {
   listeningProgress,
   addListeningRound,
   followUnit,
 } from "./listen-flow.js";
-import { macroPlan, completeMacroReview } from "./macro-plan.js";
-import { readingView, visibilityIcon } from "./reader-view.js";
-import { circuitPlan, circuitOrder, maintenanceCycle, normalMaintenanceCycle } from "./revision-circuits.js";
-import { PAGE_REVIEW as reviewRules } from "./revision-settings.js";
-import { fitCircuitBudget, forecastReview, pageMinutes, returnStatus, revisionAdvice, reviewMinutes } from "./revision-support.js";
-import { circuitMatnPlan, milestonePlan, rateMatnPortion, solidityGrid, weeklyPractice } from "./revision-practice.js";
-import { eligibleMaintenancePages } from "./recitation-validation.js";
-import { pageCoverage, migratePageState, addLearnedPages, commitPageReviews, PAGE_RATINGS, seedProgrammeReview, startReviewCircuits, masteryRating, portionReviewRatings } from "./page-review.js";
-import {
-  learningTargets,
-  listeningGoal,
-  canRecite,
-  canCompleteLesson,
-  recognitionAvailable,
-  textSheets,
-} from "./lesson-core.js";
+import { completeMacroReview } from "../domain/macro-plan.js";
+import { readingView, visibilityIcon } from "../ui/reader-view.js";
+
+import { PAGE_REVIEW as reviewRules } from "../domain/revision-settings.js";
+import { pageMinutes, reviewMinutes } from "../domain/revision-support.js";
+import { circuitMatnPlan, rateMatnPortion, solidityGrid } from "../domain/revision-practice.js";
+
+import { pageCoverage, migratePageState, addLearnedPages, commitPageReviews, PAGE_RATINGS, seedProgrammeReview, startReviewCircuits, masteryRating, portionReviewRatings } from "../domain/page-review.js";
+import { learningTargets, listeningGoal, canCompleteLesson, recognitionAvailable, textSheets } from "../domain/lesson-core.js";
 import {
   mountMushaf,
   redrawMushaf,
@@ -105,47 +95,30 @@ import {
   updateMushaf,
   updateMushafLearning,
   updateMushafPlayback,
-} from "./mushaf-view.js";
+} from "../ui/mushaf-view.js";
 import {
   StableMistakes,
   unlockSound,
   mistakeSound,
   setSound,
 } from "./sounds.js";
-import {
-  loadData,
-  corpora,
-  phonetics,
-  section,
-  findUnit,
-  sectionLabel,
-  pageSizes,
-  pageIndex,
-  pageUnits,
-  quranMacroIndex,
-  tajweedData,
-} from "./data.js";
-import { load, save, day, validateBackup } from "./storage.js";
+import { loadData, corpora, phonetics, section, findUnit, pageSizes, pageIndex, pageUnits, tajweedData } from "../adapters/data.js";
+import { load, save, day, validateBackup } from "../adapters/storage.js";
 import { wordsStatus } from "./alignment.js";
-import { PLAYBACK_SPEEDS, speedLabel } from "./playback-speed.js";
+
 import { AlignmentClient } from "./alignment-client.js";
-import { wordHidden } from "./word-display.js";
+import { wordHidden } from "../domain/word-display.js";
 import { Recognition } from "./recognition.js";
-import * as audio from "./audio.js";
+import * as audio from "../adapters/audio.js";
 import {
-  starsFor,
-  updateDailyGoal,
-  goalProgress,
-  updateStreak,
-  currentStreak,
   knownAyahs,
   pageStates,
   quranMap,
   badges,
   memoStatus,
   mapSections,
-} from "./gamification.js";
-import { statsRow, dailyGoalHTML, quranMapHTML, drawGoalPath } from "./today-view.js";
+} from "../domain/gamification.js";
+import { quranMapHTML, drawGoalPath } from "../ui/today-view.js";
 let freeReadingSaveTimer;
 let retryFrontierKey = null;
 const mistakes = new StableMistakes(),
@@ -224,6 +197,7 @@ const stateSave = () => {
   try {
     save(db);
     queueReminders();
+    return true;
   } catch {
     toast("Stockage plein : exporte une sauvegarde avant de continuer.");
   }
@@ -257,10 +231,6 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 4500);
 }
-const button = (label, action, cls = "", data = "") =>
-  `<button class="btn ${cls}" data-action="${action}" ${data}>${label}</button>`;
-const title = (label) =>
-  `<header class="page-title"><h1>${label}</h1></header>`;
 const masthead = () =>
   `<header class="masthead">${view !== "home" ? button("‹", "back", "app-back", 'aria-label="Retour au menu précédent"') : ""}${brand()}${offlineBadge()}${button(icon("settings"), "nav", "settings-link", 'data-view="settings" aria-label="Mon espace"')}</header>`;
 // Small download icon with a circular progress ring, instead of the old "Préparation hors connexion" card.
@@ -295,84 +265,10 @@ function prog(p) {
   planCache.set(p, { date, value, memo:p.memo, pageState:p.pageState });
   return value;
 }
-function programmePlan(p, date) {
-  if (p.endedEarlyOn === date) return { fresh: [], recent: [], revision: [] };
-  const plan = firstDayPlan(p.corpus === "quran"
-    ? quranCircuitPlan(p, date)
-    : circuitMatnPlan(p,date,M,id=>findUnit(p.corpus,id)), p, date);
-  let proposed = plan.fresh;
-  if (p.goal) {
-    const { pending, learnedToday } = memoDeadlineWork(p.memo, date);
-    const quota = deadlineQuota(p.goal, date, pending.length, learnedToday);
-    if (quota !== null) proposed = pending.slice(0, quota);
-  }
-  if (p.corpus !== "quran") return { ...plan, fresh: proposed };
-  const fresh = p.finishedSurahLessonOn === date
-    ? [] : quranLessonPortion(proposed, corpora.quran.sections);
-  return { ...plan, fresh, endsAtSurahBoundary: fresh.length > 0 && fresh.length < proposed.length };
-}
-// Finished surahs go straight into maintenance: there is no "recite to someone" gate any more.
 const pendingSurahs = () => new Set();
-
-function quranCircuitPlan(programme, date) {
-  const fresh = M.nextNew(programme.memo, date);
-  if (programme.reviewStartsOn && date < programme.reviewStartsOn)
-    return {fresh, recent:[], revision:[]};
-  const coverage = pageCoverage(Object.keys(programme.memo.items), pageIndex, resolveQuran);
-  const pending = pendingSurahs(programme);
-  const eligibleWhole = id => !pending.has(id);
-  const maintenance = eligibleMaintenancePages(coverage, pending, resolveQuran);
-  const state = programme.pageState || {};
-  const minutes = pageMinutes(state);
-  const budget = reviewMinutes(db.settings.reviewMinutes);
-  const returning = returnStatus(programme,date);
-  const milestone = milestonePlan(programme,corpora.quran.sections,date,eligibleWhole);
-  const normalCycle = normalMaintenanceCycle(maintenance.length);
-  const maxCycle = maintenanceCycle(maintenance.length);
-  const longerCycle = maxCycle > normalCycle ? maxCycle : null;
-  const cycle = programme.milestones?.khatm && milestone?.key === "khatm" ? reviewRules.khatmCycle :
-    programme.lightenRotation && longerCycle ? longerCycle : normalCycle;
-  const circuits = circuitPlan(state, coverage, date, maintenance, cycle);
-  const pageWeight = ({page,words}) => words.length / Math.max(1,pageIndex[page-1].lines.reduce((sum,line)=>sum+line.words.length,0));
-  const limited = fitCircuitBudget(circuits,state,returning,date,minutes,budget,pageWeight);
-  const scheduled = circuitOrder(limited, []).map(page => ({...page,cycle}));
-  const advice = revisionAdvice(programme,date,limited.estimate,budget,new Set(maintenance.map(p=>p.page)));
-  const planUnits = programme.memo.units;
-  const pacePages = programme.memo.measure === "page" ? programme.memo.pace :
-    (pageCoverage(planUnits,pageIndex,resolveQuran).length * programme.memo.pace / Math.max(1,planUnits.length));
-  const forecast = forecastReview(pacePages,budget,minutes,pageIndex.length);
-  let exerciseBudget = limited.remaining;
-  const extras = returning ? [] : weeklyPractice(programme,maintenance,pageIndex,resolveQuran,date).filter(step => {
-    const cost = step.exerciseKind === "random" ? reviewRules.randomMinutes : reviewRules.junctionSeconds / 60;
-    if (exerciseBudget < cost) return false;
-    exerciseBudget -= cost;
-    return true;
-  });
-  const milestoneStep = milestone?.ids?.length && programme.milestones?.[milestone.key] && !returning &&
-    programme.lastMilestoneOn !== date ? [{ids:milestone.ids,kind:"review",test:true,
-      label:milestone.title,exerciseKind:"milestone",afterLearning:true}] : [];
-  const completion = !returning && limited.remaining >= minutes
-    ? completionReview(programme.memo, corpora.quran.sections, resolveQuran, eligibleWhole) : null;
-  const monthly = completion || (!returning && limited.remaining >= minutes ? mergeReviewSteps(
-    boundedQuranPlan(programme.memo, date, M, {
-      sections:corpora.quran.sections, resolve:resolveQuran, onlyWhole:true, eligibleWhole,
-    }).revision, reviewOptions(programme),
-  )[0] : null);
-  const monthlyCoverage = monthly ? pageCoverage(monthly.ids,pageIndex,resolveQuran) : [];
-  const monthlyFits = monthlyCoverage.reduce((sum,p) => sum + minutes*pageWeight(p),0) <= limited.remaining;
-  const monthlyReview = monthlyFits ? monthly : null;
-  const monthlyWords = monthlyReview ? new Set(monthlyCoverage.flatMap(p => p.words)) : null;
-  const pages = monthlyWords ? scheduled.filter(p => !p.circuit.startsWith("entretien") || !p.words.every(word => monthlyWords.has(word))) : scheduled;
-  const reviewDuration = pages.reduce((sum,p) => sum + minutes * pageWeight(p) * p.repetitions,0)
-    + (monthlyReview ? monthlyCoverage.reduce((sum,p) => sum + minutes * pageWeight(p),0) : 0)
-    + (milestoneStep.length ? pageCoverage(milestoneStep[0].ids,pageIndex,resolveQuran)
-        .reduce((sum,p) => sum + minutes * pageWeight(p),0) : 0)
-    + limited.remaining - exerciseBudget;
-  return {fresh, reviewDuration, recent:pages.filter(p => !p.circuit.startsWith("entretien")),
-    revision:[...pages.filter(p => p.circuit.startsWith("entretien")), ...(monthlyReview ? [{...monthlyReview, afterLearning:true}] : []), ...milestoneStep, ...extras],
-    advice, returning, forecast, estimate:limited.estimate, budget, minutes, milestone, longerCycle, optionalWhole: monthly && !monthlyFits ? monthly : null};
+function programmePlan(p,date) {
+  return planFor(p,date,{M,corpora,pageIndex,findUnit,reviewBudget:db.settings.reviewMinutes});
 }
-
 const totalRevision = (p) => {
   const x = prog(p);
   return x.recent.length + x.revision.length;
@@ -394,19 +290,7 @@ function progress(p) {
     p.memo.measure === "page" ? Number(v.toFixed(2)).toLocaleString("fr") : v;
   return `<div class="progress" role="progressbar" aria-label="Progression de ${esc(p.name)}" aria-valuenow="${learned}" aria-valuemin="0" aria-valuemax="${total}"><i style="width:${(100 * learned) / Math.max(0.0001, total)}%"></i></div><div class="spread small muted"><span>${number(learned)} / ${number(total)} ${label}</span><span>${Math.round((100 * learned) / Math.max(0.0001, total))} %</span></div>`;
 }
-function nav() {
-  return `<nav class="nav" aria-label="Navigation principale">${[
-    ["home", "home", "Aujourd’hui"],
-    ["map", "map", "Ma carte"],
-    ["library", "book", "Bibliothèque"],
-    ["programs", "layers", "Programmes"],
-  ]
-    .map(
-      ([id, i, label]) =>
-        `<button data-action="nav" data-view="${id}" ${(view === id || (view === "new" && id === "programs") || (view === "books" && books.navigationTab() === id)) ? 'aria-current="page"' : ""}>${icon(i)}<span>${label}</span></button>`,
-    )
-    .join("")}</nav>`;
-}
+const nav=()=>navigation(view,books,icon);
 let screenHistory = [],
   lastScreen = "home",
   lastMotionKey = "";
@@ -521,7 +405,9 @@ function applyAppearance() {
 }
 systemAppearance.addEventListener("change", applyAppearance);
 
+let lastScreenBeforeRender;
 function render() {
+  effects.configure(db.settings);
   applyAppearance();
   const motionKey = view + ":" + (session ? session.program.id + ":" + session.index + ":" + session.phase : "");
   const previousHadith = motionKey === lastMotionKey ? root.querySelector(".hadith-page") : null;
@@ -539,6 +425,7 @@ function render() {
   ].map((el) => ({ selector: "." + el.classList[0], top: el.scrollTop }));
   if (view === "home") screenHistory.length = 0;
   else if (view !== lastScreen) screenHistory.push(lastScreen);
+  lastScreenBeforeRender = lastScreen;
   lastScreen = view;
   if (session && view === "reader") {
     rememberLesson(db, lessonCheckpoint(session, reader, day()));
@@ -579,7 +466,9 @@ function render() {
     view === "reader" && printedLearning(),
   );
   layoutObserver?.disconnect();
-  root.innerHTML = `<div class="shell ${view === "reader" ? (currentCorpus() === "quran" && !simpleLearning() ? "reading quran-reader" : "reading") : bookStudy ? "book-study" : wizardOpen ? "wizard-shell" : `app-screen view-${view}`}">${view !== "reader" && !bookStudy && !wizardOpen ? masthead() : ""}${view === "home" ? home() : view === "finish-surah" ? finishSurahPage() : view === "library" ? library() : view === "map" ? mapView() : view === "programs" ? programs() : view === "new" ? newProgram() : view === "books" ? books.render() : view === "reader" ? readerView() : settings()}</div>${view !== "reader" && !bookStudy && !wizardOpen ? nav() : ""}`;
+  root.innerHTML = `<div class="shell ${view === "reader" ? (currentCorpus() === "quran" && !simpleLearning() ? "reading quran-reader" : "reading") : bookStudy ? "book-study" : wizardOpen ? "wizard-shell" : `app-screen view-${view}`}">${view !== "reader" && !bookStudy && !wizardOpen ? masthead() : ""}${view === "home" ? home() : view === "mix" ? listenScreen({corpora,programmes:db.programs,plan:prog,resolve:resolveQuran,name:id=>section("quran",id)?.name || id,reciter:db.settings.reciter,esc,button,title}) : view === "finish-surah" ? finishSurahPage() : view === "library" ? library() : view === "map" ? mapView() : view === "programs" ? programs() : view === "new" ? newProgram() : view === "books" ? books.render() : view === "reader" ? readerView() : settings()}</div>${view !== "reader" && !bookStudy && !wizardOpen ? nav() : ""}`;
+  if (view==="reader" || wizardOpen || bookStudy) closeMix();
+  mountMix(root,audio);
   if (view === "new") guide().mountPicker();
   const nextVerseScroll = root.querySelector('.quran-verse-scroll');
   if (nextVerseScroll && !session) {
@@ -608,26 +497,7 @@ function render() {
   if (view === "reader" && micUsed() && recognitionAvailable(currentCorpus(), session?.current)) void recognition.prewarm();
   const hadith = root.querySelector(".hadith-page");
   if (hadith && previousHadith?.lang === hadith.lang) hadith.scrollTop = hadithTop;
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    if (lastMotionKey !== motionKey)
-      root.querySelector(".shell")?.animate(
-        [
-          { opacity: 0.75, transform: "translateY(4px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        { duration: 150, easing: "ease-out" },
-      );
-    root.querySelectorAll(".progress").forEach((el, i) => {
-      const bar = el.querySelector("i"),
-        from =
-          oldProgress.get(el.getAttribute("aria-label") || String(i)) || "0%";
-      if (bar && from !== bar.style.width)
-        bar.animate([{ width: from }, { width: bar.style.width }], {
-          duration: 260,
-          easing: "ease-out",
-        });
-    });
-  }
+  effects.enter(root, lastMotionKey!==motionKey, oldProgress, view);
   lastMotionKey = motionKey;
   if (speedOpen) {
     openSpeed();
@@ -938,42 +808,12 @@ function home() {
     candidates = dailyCandidates(allItems),
     first = candidates[0],
     play = syncPlay(allItems);
-  const main = first
-    ? `<section class="card today-card"><span class="tag">MA SÉANCE · ${first.kind === "book" ? "QUESTIONS-RÉPONSES" : esc(corpusName(corpora[first.programme.corpus]))}</span><h2>${esc(first.name)}</h2><p class="small muted">${first.kind === "book" ? questionSummary(first.review, first.fresh, first.waitingUntil) : `${esc(dailySummary(first.programme))}`}</p>${first.kind === "memo" ? dailyTimeLabel(first.programme) : ""}<button class="btn primary block" ${actionAttrs(first)}>${first.resume ? "Reprendre ma séance" : "Commencer ma séance"} ${icon("arrow")}</button></section>`
-    : `<section class="card today-card"><h2>${db.programs.length || books.hasPrograms() ? "C’est tout pour aujourd’hui." : "Que veux-tu faire ?"}</h2>${db.programs.length || books.hasPrograms() ? button("Mes programmes", "nav", "secondary block", 'data-view="programs"') : `<div class="first-choices">${button("Lire le Coran", "read-quran", "primary block")}${button("Apprendre et réviser", "nav", "secondary block", 'data-view="programs"')}</div>`}</section>`;
-  const bonus = db.programs.flatMap(program => {
-    const offer = finishSurahOffer(program);
-    if (!offer) {
-      if (!canContinueToday(program)) return [];
-      return [`<section class="card"><h2>${esc(program.name)}</h2><p>Séance du jour terminée.</p>
-        ${button("Continuer aujourd’hui", "start-extra-lesson", "secondary block", `data-id="${esc(program.id)}"`)}</section>`];
-    }
-    const count = offer.ids.length;
-    return [`<section class="card"><h2>Terminer ${esc(offer.surah.name)}</h2>
-      <p>${count} verset${count > 1 ? "s" : ""} à apprendre</p>
-      ${button("Voir les derniers versets", "offer-surah-ending", "secondary block", `data-id="${esc(program.id)}"`)}</section>`];
-  }).join("");
-  const hasProgrammes = Boolean(db.programs.length || books.hasPrograms());
-  const today = play.progress.total
-    ? dailyGoalHTML({ progress: play.progress, items: goalItems(play, allItems, candidates), streak: play.streak }, esc, icon)
-    : first || !bonus ? main : "";
-  const others = play.progress.total ? [] : candidates.slice(1);
-  return `${homeHello(hasProgrammes, play)}${hasProgrammes ? statsRow(play, icon) : ""}${today}${play.progress.total ? "" : bonus}<div class="daily-other">${others
-    .map(
-      (p) =>
-        `<button class="review-row" ${actionAttrs(p)}>${icon("book")}<span>${esc(p.name)}</span>${icon("arrow")}</button>`,
-    )
-    .join("")}</div>`;
-}
-function homeHello(hasProgrammes, play) {
-  const hour = new Date().getHours(),
-    hello = hour < 5 ? "Bonne nuit" : hour < 12 ? "Bonjour" : hour < 18 ? "Bon après-midi" : "Bonsoir";
-  const line = !hasProgrammes
-    ? "Prends un instant, il est pour toi."
-    : play.progress.complete
-      ? "Bravo, ta journée est faite."
-      : "Ta séance t’attend.";
-  return `<header class="home-hello"><p>${hello}</p><h1>${line}</h1></header>`;
+  return homeScreen({
+    programs:db.programs,hasBooks:books.hasPrograms(),first,candidates,play,
+    items:goalItems(play,allItems,candidates),icon,esc,corpora,
+    questionSummary,dailySummary,dailyTimeLabel,actionAttrs,
+    finishSurahOffer,canContinueToday
+  });
 }
 const choiceTile = (label, hint, glyph, action, tone, data = "") =>
   `<button class="choice-tile tone-${tone}" data-action="${action}" ${data}><span class="choice-icon">${icon(glyph)}</span><span class="choice-text"><b>${label}</b><small>${hint}</small></span>${icon("arrow")}</button>`;
@@ -981,38 +821,17 @@ const actionAttrs = (p) =>
   p.kind === "book"
     ? `data-book-action="start" data-id="${esc(p.id)}"`
     : `data-action="start" data-id="${esc(p.id)}"`;
-const itemKey = (p) => `${p.kind}:${p.id}`;
-// Work that can be done now; a book card that only comes back later does not count.
-const hasWorkNow = (p) => !p.paused && !p.archived && Boolean(p.review || p.fresh || p.resume);
-// A session ended early ("Terminer pour aujourd’hui") is not a reached goal.
-const stoppedToday = (p) => p.kind === "memo" && p.programme.endedEarlyOn === day();
-
-// Daily goal, lantern and stars. Persists only the goal snapshot and the streak.
+const stoppedToday = p => stoppedOn(p,day());
 function syncPlay(allItems) {
-  const date = day(),
-    active = allItems.filter((p) => !p.paused && !p.archived),
-    pending = active.filter((p) => hasWorkNow(p) || stoppedToday(p)),
-    // Work finished elsewhere (reader, matn, book) still belongs to today's goal.
-    touched = (p) => (p.kind === "memo" ? p.programme.lastStudyOn === date : p.studiedToday),
-    withWork = pending.map(itemKey),
-    plannedNow = active.filter((p) => pending.includes(p) || touched(p)).map(itemKey);
-  const goal = updateDailyGoal(db.dailyGoal, date, plannedNow);
-  const progress = goalProgress(goal, withWork, active.map(itemKey));
-  const rest = progress.total === 0 && active.length > 0;
-  const streak = updateStreak(db.streak, date, { complete: progress.complete, rest });
-  if (goal !== db.dailyGoal || streak !== db.streak) {
-    const litBefore = db.streak?.last === date && db.streak?.restOn !== date;
-    const lit = progress.complete && streak.last === date && !litBefore;
-    db = { ...db, dailyGoal: goal, streak };
-    stateSave();
-    if (lit) setTimeout(() => toast(`Objectif du jour atteint ! Ta lanterne brille depuis ${streak.count} jour${streak.count > 1 ? "s" : ""}.`), 300);
+  const result=dailyStatus(db,allItems,day());
+  if(result.next!==db){
+    const before=db;
+    db=result.next;
+    if(!stateSave()) db=before;
+    else if(result.lit && lastScreenBeforeRender && lastScreenBeforeRender!=="home" && lastScreenBeforeRender!=="settings")
+      requestAnimationFrame(()=>effects.celebrate(root,db.settings));
   }
-  return {
-    progress,
-    streak: currentStreak(streak, date),
-    starsToday: starsFor(db.programs, date),
-    starsTotal: starsFor(db.programs),
-  };
+  return result.play;
 }
 
 function goalItems(play, allItems, candidates) {
@@ -1571,7 +1390,7 @@ function settings() {
   const appearance = `<section class="card form-card"><h2>Apparence</h2><label>Thème<select id="appearance">${options.map(([value, label]) =>
     `<option value="${value}" ${selected === value ? "selected" : ""}>${label}</option>`,
   ).join("")}</select></label></section>`;
-  return `${title("Mon espace")}${appearance}<form id="revision-budget" class="card form-card"><h2>Temps de révision</h2><label>Minutes par jour<input type="number" name="minutes" min="5" max="240" required value="${reviewMinutes(db.settings.reviewMinutes)}"></label><button class="btn secondary" type="submit">Enregistrer</button></form>${reminderPanel()}<section class="card"><span class="tag">HORS CONNEXION</span><h2>Hors connexion</h2>${button("Préparer l’accès hors connexion", "offline", "primary block", offlineBusy ? "disabled" : "")}<p id="offline-progress" class="small muted"></p><p class="small muted">Pour le Coran, télécharge les audios des passages souhaités depuis la lecture.</p></section><section class="card form-card">${modelPicker(db.settings.recognitionModel)}<p class="small muted">Le modèle 3.1 fonctionne sur cet appareil.</p><h2>Audio</h2><label>Récitateur<select id="reciter">${[
+  return `${title("Mon espace")}${appearance}${effectSettings(db.settings)}<form id="revision-budget" class="card form-card"><h2>Temps de révision</h2><label>Minutes par jour<input type="number" name="minutes" min="5" max="240" required value="${reviewMinutes(db.settings.reviewMinutes)}"></label><button class="btn secondary" type="submit">Enregistrer</button></form>${reminderPanel()}<section class="card"><span class="tag">HORS CONNEXION</span><h2>Hors connexion</h2>${button("Préparer l’accès hors connexion", "offline", "primary block", offlineBusy ? "disabled" : "")}<p id="offline-progress" class="small muted"></p><p class="small muted">Pour le Coran, télécharge les audios des passages souhaités depuis la lecture.</p></section><section class="card form-card">${modelPicker(db.settings.recognitionModel)}<p class="small muted">Le modèle 3.1 fonctionne sur cet appareil.</p><h2>Audio</h2><label>Récitateur<select id="reciter">${[
     ["minshawi", "Minshawi · murattal"],
     ["husary", "Husary · murattal"],
     ["alafasy", "Mishary Alafasy"],
@@ -1582,7 +1401,7 @@ function settings() {
     )
     .join(
       "",
-    )}</select></label><label>Voix des mots<select id="word-voice"><option value="quran-com" ${wordVoice(db.settings.wordVoice) === "quran-com" ? "selected" : ""}>Mots détachés · Quran.com</option><option value="minshawi" ${wordVoice(db.settings.wordVoice) === "minshawi" ? "selected" : ""}>Minshawi · extraits</option></select></label><label class="sound-choice"><input type="checkbox" id="mistake-sound" ${db.settings.mistakeSound !== false ? "checked" : ""}> Son discret pour les écarts stables</label><label>Répétitions en lecture libre<input type="number" id="repeat" min="1" max="20" value="${db.settings.repeat}"></label></section><section class="card"><h2>Sauvegarde</h2><div class="row">${button("Exporter", "export", "secondary")}<label class="btn secondary file-label">Importer<input type="file" id="backup-file" accept="application/json" hidden></label></div>${button("Installer Sakina.me", "install", "text block")}<p class="small muted">Sur iPhone : Safari → Partager → Sur l’écran d’accueil.</p></section><details class="card"><summary>À propos du suivi vocal</summary><p class="small muted">Sakina.me · version 1.34.0</p><p>Zipformer Quran v3.1 · Quran Lab, via ReciteQuran et le moteur local sherpa-onnx. Reconnaissance des phonèmes en Hafs. Retours expérimentaux, sans validation automatique du tajwid.</p><p>Application personnelle et gratuite. Aucune publicité, aucun compte, aucun envoi d’audio.</p><a href="vendor/LICENSE-ReciteQuran.txt">Conditions ReciteQuran</a> · <a href="THIRD_PARTY_NOTICES.txt">Sources et licences</a></details>`;
+    )}</select></label><label>Voix des mots<select id="word-voice"><option value="quran-com" ${wordVoice(db.settings.wordVoice) === "quran-com" ? "selected" : ""}>Mots détachés · Quran.com</option><option value="minshawi" ${wordVoice(db.settings.wordVoice) === "minshawi" ? "selected" : ""}>Minshawi · extraits</option></select></label><label class="sound-choice"><input type="checkbox" id="mistake-sound" ${db.settings.mistakeSound !== false ? "checked" : ""}> Son discret pour les écarts stables</label><label>Répétitions en lecture libre<input type="number" id="repeat" min="1" max="20" value="${db.settings.repeat}"></label></section><section class="card"><h2>Sauvegarde</h2><div class="row">${button("Exporter", "export", "secondary")}<label class="btn secondary file-label">Importer<input type="file" id="backup-file" accept="application/json" hidden></label></div>${button("Installer Sakina.me", "install", "text block")}<p class="small muted">Sur iPhone : Safari → Partager → Sur l’écran d’accueil.</p></section><details class="card"><summary>À propos du suivi vocal</summary><p class="small muted">Sakina.me</p><p>Zipformer Quran v3.1 · Quran Lab, via ReciteQuran et le moteur local sherpa-onnx. Reconnaissance des phonèmes en Hafs. Retours expérimentaux, sans validation automatique du tajwid.</p><p>Application personnelle et gratuite. Aucune publicité, aucun compte, aucun envoi d’audio.</p><a href="vendor/LICENSE-ReciteQuran.txt">Conditions ReciteQuran</a> · <a href="THIRD_PARTY_NOTICES.txt">Sources et licences</a></details>`;
 }
 async function resetVoice() {
   errorStreak.reset();
@@ -2054,6 +1873,7 @@ async function startProgram(id, mode = "daily") {
 let freeAudioLoading=false;
 let listenRun = 0;
 function stopPlayback() {
+  closeMix();
   freeAudioLoading=false;
   listenRun++;
   audio.stop();
@@ -2357,7 +2177,7 @@ async function advanceMastered() {
       }
     }
   }
-  stateSave();
+  if (!stateSave()) return;
   session.index++;
   if (session.index >= session.steps.length) {
     forgetLesson(db, p.id);
@@ -2370,6 +2190,7 @@ async function advanceMastered() {
     }
     view = "home";
     render();
+    if(!root.querySelector(".daily-goal.complete")) effects.success();
     toast(wasEnding ? "Sourate terminée. Les révisions sont prévues." : "Séance terminée. Les révisions sont prévues.");
     return;
   }
@@ -2441,6 +2262,7 @@ function scrollToPageReview(coverage) {
 async function action(el) {
   if(el.dataset.guide){guide().action(el);return;}
   const a = el.dataset.action;
+  if (a.startsWith("listen") || a.includes("mic")) effects.quiet();
   if (view === "reader" && voiceBusy() && ["listen", "listen-word", "listen-reading-verse", "restart-step"].includes(a)) {
     toast("Arrête le micro pour lancer l’écoute.");
     return;
@@ -2620,7 +2442,7 @@ async function action(el) {
       return;
     }
     books.leave();
-    stopPlayback();
+    if(!mixActive()) stopPlayback();
     await resetVoice();
     if (session) rememberLesson(db, lessonCheckpoint(session, reader, day()));
     stateSave();
@@ -2735,7 +2557,7 @@ async function action(el) {
     if (session) rememberLesson(db, lessonCheckpoint(session, reader, day()));
     stateSave();
     books.leave();
-    stopPlayback();
+    if(!mixActive()) stopPlayback();
     await resetVoice();
     view = el.dataset.view;
     session = null;
@@ -3204,7 +3026,7 @@ async function offlineStore() {
       return createOfflineStore({
         manifest: await response.json(),
         baseURL: location.href,
-        shellCache: "sakina-recite-v46",
+        shellCache: "sakina-recite-v4705",
       });
     })().catch((error) => {
       offlineStorePromise = null;
@@ -3346,6 +3168,11 @@ root.addEventListener("change", async (e) => {
   const el = e.target;
   try {
     if(view==="new"&&guide().change(el))return;
+    if (el.dataset.effect) {
+      effects.change(el, db.settings);
+      stateSave();
+      return;
+    }
     if (el.id === "appearance") {
       db.settings.appearance = el.value;
       applyAppearance();
@@ -3468,6 +3295,7 @@ root.addEventListener("change", async (e) => {
     if (el.id === "backup-file" && el.files[0]) {
       const next = validateBackup(JSON.parse(await el.files[0].text()));
       if (confirm("Remplacer les programmes actuels par cette sauvegarde ?")) {
+        closeMix(true);
         await books.persist(next.bookStudy);
         db = {...next, programs: next.programs.map(migrateReview)};
         await books.init();
@@ -3646,7 +3474,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     if (session) rememberLesson(db, lessonCheckpoint(session, reader, day()));
     stateSave();
-    stopPlayback();
+    if (!mixActive()) stopPlayback();
     if (recognition.active) {
       recognition.stop(false);
       voice.status = "idle";
@@ -3690,3 +3518,5 @@ try {
 } catch (error) {
   root.innerHTML = `<div class="boot"><h1>La bibliothèque n’a pas pu s’ouvrir.</h1><p>${esc(error.message)}</p><button onclick="location.reload()">Réessayer</button></div>`;
 }
+
+

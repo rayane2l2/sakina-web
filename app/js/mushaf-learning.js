@@ -1,5 +1,5 @@
-import { wordKey } from "./page-core.js";
-import { wordHidden } from "./word-display.js";
+import { wordKey } from "../domain/page-core.js";
+import { wordHidden } from "../domain/word-display.js";
 
 export function learningWords(
   knownUnits,

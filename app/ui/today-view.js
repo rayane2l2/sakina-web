@@ -1,6 +1,6 @@
 // HTML for the gamified home path and the maps.
 // Builders only: they receive prepared data plus the app's escape and icon helpers.
-import { juzSections } from "./gamification.js";
+import { juzSections } from "../domain/gamification.js";
 
 const pct = (part, whole) => (whole ? Math.round((100 * part) / whole) : 0);
 

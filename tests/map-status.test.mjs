@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { memoStatus, bookCardStatus, mapSections, juzSections } from "../app/js/gamification.js";
+import { memoStatus, bookCardStatus, mapSections, juzSections } from "../app/domain/gamification.js";
 
 test("a matn verse follows its spacing: new, anchoring, linking, then maintenance", () => {
   assert.equal(memoStatus(undefined), "new");

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pageCoverage, migratePageState, ratePage, commitPageReviews, portionReviewRatings } from "../app/js/page-review.js";
+import { pageCoverage, migratePageState, ratePage, commitPageReviews, portionReviewRatings } from "../app/domain/page-review.js";
 
-import { lessonCheckpoint, restoreLesson } from "../app/js/daily-session.js";
+import { lessonCheckpoint, restoreLesson } from "../app/domain/daily-session.js";
 
 const w = (a, n) => ({s: 6, a, w: n});
 const index = [

@@ -2,7 +2,7 @@ import {
   PLAYBACK_SPEEDS,
   normalizeSpeed,
   speedLabel,
-} from "./playback-speed.js";
+} from "../domain/playback-speed.js";
 const closeIcon =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
 export const shiftRate = (rate, steps) =>

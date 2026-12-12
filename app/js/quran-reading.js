@@ -5,7 +5,7 @@ import {
   wordRecordings,
   printedPositions,
   canonicalPositions,
-} from "./quran-audio-sync.js";
+} from "../domain/quran-audio-sync.js";
 import { tajweedWord } from "./tajweed.js";
 export const quranReadingMode = (value) =>
   value === "verses" || value === "phonetic" ? "verses" : "mushaf";

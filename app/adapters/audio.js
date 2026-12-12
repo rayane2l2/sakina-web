@@ -1,7 +1,7 @@
-import {continuousCue,continuousRange} from './continuous-audio.js';
-import { RECITER_AUDIO_FOLDERS } from "./quran-audio-sync.js";
+import {continuousCue,continuousRange} from '../js/continuous-audio.js';
+import { RECITER_AUDIO_FOLDERS } from "../domain/quran-audio-sync.js";
 import { findUnit } from "./data.js";
-import { normalizeSpeed } from "./playback-speed.js";
+import { normalizeSpeed } from "../domain/playback-speed.js";
 const expand = (corpus, units) => {
   const seen = new Set();
   return units
@@ -43,6 +43,15 @@ export function setSpeed(value) {
   }
   return speed;
 }
+export function pauseTrack() { active?.pause(); }
+export async function resumeTrack() {
+  if (!active) throw Error("Aucune piste active");
+  await active.play();
+}
+export function seekTrack(fraction) {
+  if (active && Number.isFinite(active.duration))
+    active.currentTime = active.duration * Math.min(1, Math.max(0, fraction));
+}
 export function stop() {
   run++;
   clearClip();
@@ -73,7 +82,7 @@ async function loadAudio(url) {
       throw Error(
         "L’audio n’a pas pu être chargé. Réessaie ou télécharge-le pour l’écouter hors connexion.",
       );
-    throw error;
+    throw Error("Connexion indisponible. Réessaie ou utilise un passage déjà téléchargé.");
   } finally {
     clearTimeout(timer);
     if (loading === controller) loading = null;

@@ -1,10 +1,10 @@
-import { wordVoice } from "./quran-audio-sync.js";
-import { quranReadingMode, quranTextSize } from "./quran-reading.js";
-import { validateBookStudy } from "./books-core.js";
-import { supportedCorpus } from "./matn-corpus.js";
-import { normalizeModel } from "./model-choice.js";
-import { normalizeSpeed } from "./playback-speed.js";
-import { validDeadline } from "./deadline-plan.js";
+import { wordVoice } from "../domain/quran-audio-sync.js";
+import { quranReadingMode, quranTextSize } from "../js/quran-reading.js";
+import { validateBookStudy } from "../domain/books-core.js";
+import { supportedCorpus } from "../domain/matn-corpus.js";
+import { normalizeModel } from "../js/model-choice.js";
+import { normalizeSpeed } from "../domain/playback-speed.js";
+import { validDeadline } from "../domain/deadline-plan.js";
 const KEY = "sakina-recite.v1";
 const empty = () => ({
   version: 1,

@@ -1,11 +1,11 @@
-import {readingTabs,phoneticPendingHTML,phoneticKeyHTML} from './phonetic-view.js';
-import { tajweedLegend } from './tajweed.js';
-import { modelPicker } from "./model-choice.js";
+import {readingTabs,phoneticPendingHTML,phoneticKeyHTML} from '../js/phonetic-view.js';
+import { tajweedLegend } from '../js/tajweed.js';
+import { modelPicker } from "../js/model-choice.js";
 import {
   canRecite,
   canCompleteLesson,
   lessonInstruction,
-} from "./lesson-core.js";
+} from "../domain/lesson-core.js";
 import { learningView } from "./learning-view.js";
 import { speedDialog, speedTrigger } from "./speed-control.js";
 export function readingView(m, { button: b, icon, esc: e }) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   shiftDay, starsFor, updateDailyGoal, goalProgress, updateStreak, currentStreak,
   knownAyahs, pageStates, quranMap, badges, normalizeStreak,
-} from "../app/js/gamification.js";
+} from "../app/domain/gamification.js";
 
 test("shiftDay crosses month and year boundaries", () => {
   assert.equal(shiftDay("2026-03-01", -1), "2026-02-28");

@@ -1,4 +1,4 @@
-import { reminderSettings, reminderMessage } from "./reminders-core.js";
+import { reminderSettings, reminderMessage } from "../domain/reminders-core.js";
 export function remindersView({ settings, items, status }, escape) {
   if (!status.native) return "";
   const s = reminderSettings(settings),

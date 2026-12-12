@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isFinishedBookSession } from "../app/js/session-memory.js";
+import { isFinishedBookSession } from "../app/domain/session-memory.js";
 
 test("a book session saved after its last card is finished", () => {
   assert.equal(isFinishedBookSession({ programId: "b", questionId: null, savedDay: "x" }), true);

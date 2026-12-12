@@ -10,8 +10,8 @@ import {
   verseReadingHTML,
   QuranWordAudio,
 } from "../app/js/quran-reading.js";
-import { readingView } from "../app/js/reader-view.js";
-import * as audio from "../app/js/audio.js";
+import { readingView } from "../app/ui/reader-view.js";
+import * as audio from "../app/adapters/audio.js";
 const verse = {
     id: "80:1",
     n: 1,

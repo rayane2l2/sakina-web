@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 230" aria-hidden="true">
+<defs>
+<radialGradient id="shine"><stop stop-color="#ffe692"/><stop offset="1" stop-color="#ffcb63" stop-opacity="0"/></radialGradient>
+<path id="star" d="M0 -10 Q1 -1 9 0 Q1 1 0 10 Q-1 1 -9 0 Q-1 -1 0 -10" fill="#ffeb94"/>
+</defs>
+<circle id="halo" cx="160" cy="116" r="115" fill="url(#shine)"/>
+<g opacity=".72"><use href="#star" x="52" y="64"/><use href="#star" x="236" y="160"/><use href="#star" x="270" y="50"/><use href="#star" x="83" y="180"/></g>
+<g id="lamp" stroke="#253189" stroke-width="5" stroke-linejoin="round">
+<circle cx="160" cy="36" r="12" fill="none" stroke="#ffdf82"/>
+<path d="M116 88 Q116 65 160 46 Q204 65 204 88" fill="#ffb524"/>
+<rect x="119" y="87" width="82" height="90" rx="9" fill="#3949b8"/>
+<rect id="light" x="119" y="87" width="82" height="90" rx="9" fill="#fff6ac"/>
+<path d="M120 170V86H200V170H189V119Q189 106 160 94Q131 106 131 119V170Z" fill="#ffbf37"/>
+<rect x="106" y="79" width="108" height="15" rx="7" fill="#ffe08a"/>
+<path d="M115 168H205L214 184Q215 191 207 191H113Q105 191 106 184Z" fill="#ffc239"/>
+<path d="M131 181H189" stroke="#fff1a4" stroke-width="5" stroke-linecap="round"/>
+<use href="#star" transform="translate(160 134) scale(1.85)" stroke="none"/>
+</g><g id="burst"></g>
+</svg>

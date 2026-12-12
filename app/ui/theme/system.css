@@ -1,0 +1,110 @@
+:root {
+  --f-bg: #f3f6fe;
+  --f-bg-glow: #e4e9ff;
+  --f-surface: #ffffff;
+  --f-surface-2: #eef2ff;
+  --f-line: #e0e6f5;
+  --f-ink: #121a33;
+  --f-muted: #5d6987;
+  --f-brand: var(--action-primary);
+  --f-brand-deep: color-mix(in srgb,var(--action-primary),black 24%);
+  --f-brand-soft: #e5eaff;
+  --f-brand-press: #cbd5ff;
+  --f-violet: #7a4dff;
+  --f-gold: #ffb61f;
+  --f-gold-deep: #cf8700;
+  --f-gold-soft: #fff1cf;
+  --f-mint: #14c17c;
+  --f-mint-deep: #0b9660;
+  --f-coral: #ff6a55;
+  --f-action: var(--action-primary);
+  --f-coral-strong: #d9452f;
+  --f-mint-strong: #0b8a55;
+  --f-hero-a: var(--action-primary);
+  --f-hero-b: #7a4dff;
+  --f-lift: 0 4px 0 var(--f-line);
+  --f-float: 0 12px 32px rgba(18, 26, 51, 0.12);
+  --f-radius: 24px;
+
+  /* Gamification components follow the same palette. */
+  --play-brand: var(--f-brand);
+  --play-brand-deep: var(--f-brand-deep);
+  --play-brand-soft: var(--f-brand-soft);
+  --play-gold: var(--f-gold);
+  --play-gold-deep: var(--f-gold-deep);
+  --play-gold-soft: var(--f-gold-soft);
+  --play-solid: var(--f-mint);
+  --play-repair: var(--f-coral);
+  --play-card: var(--f-surface);
+  --play-line: var(--f-line);
+  --play-ink: var(--f-ink);
+  --play-muted: var(--f-muted);
+}
+:root[data-theme="dark"] {
+  --f-bg: #0a0f1f;
+  --f-bg-glow: #18234a;
+  --f-surface: #141c35;
+  --f-surface-2: #1b2547;
+  --f-line: #27325a;
+  --f-ink: #eef2ff;
+  --f-muted: #9ea9cb;
+  --f-brand: #6b86ff;
+  --f-brand-deep: #3a52d4;
+  --f-brand-soft: #1f2b58;
+  --f-brand-press: #17204a;
+  --f-violet: #9a78ff;
+  --f-gold: #ffc443;
+  --f-gold-deep: #b57800;
+  --f-gold-soft: #3b2f12;
+  --f-mint: #2fd292;
+  --f-mint-deep: #13915f;
+  --f-coral: #ff8a76;
+  --f-action: var(--action-primary);
+  --f-coral-strong: #c9402b;
+  --f-mint-strong: #0d8050;
+  --f-hero-a: #3149d1;
+  --f-hero-b: #6a3fe0;
+  --f-lift: 0 4px 0 #070b18;
+  --f-float: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+/* Shared roles. Keep validation, alerts and tajwid independent of the primary hue. */
+:root,html[data-theme] {
+  --action-primary:#3653fa;
+  --button-radius:20px;
+  --button-depth:4px;
+}
+html[data-theme=dark]{--action-primary:#4961df}
+#app .shell .btn.primary:not(.learning-success,.mic,.danger){
+  background:var(--action-primary)!important;
+  color:white!important;
+  box-shadow:0 var(--button-depth) var(--f-brand-deep)!important;
+}
+#app .shell .btn:is(.primary,.secondary):not(.round-tool,.mic,.icon-btn){
+  border-radius:var(--button-radius)!important;
+}
+#app .btn:active:not(:disabled){transform:translateY(2px) scale(.98)!important}
+#app button:focus-visible{outline:3px solid var(--f-gold);outline-offset:3px}
+#app .mix-link{display:flex;align-items:center;justify-content:center;gap:12px;margin:20px 0}
+.effects input{accent-color:var(--action-primary)}
+#app .effects input[type=checkbox]{width:20px;height:20px;min-height:0;vertical-align:middle}
+.celebration{position:fixed;z-index:999;inset:0;display:grid;place-content:center;justify-items:center;pointer-events:none;background:radial-gradient(circle,#222c7399,transparent 68%);animation:fade-out 1.65s both}
+.celebration img{width:220px;filter:drop-shadow(0 10px 12px #21226770);animation:light-up .58s both}
+.celebration strong{font:900 21px Nunito,sans-serif;padding:10px 22px;background:white;color:#17204a;border-radius:24px;box-shadow:0 5px #213f9270}
+.celebration i{position:absolute;top:46%;left:50%;width:18px;height:22px;background:#ffcf43;opacity:0;clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%)}
+@keyframes light-up{0%{transform:scale(.45);opacity:0}55%{transform:scale(1.12) rotate(-6deg)}80%{transform:rotate(3deg)}100%{transform:none}}
+@keyframes fade-out{0%,76%{opacity:1}100%{opacity:0}}
+html[data-calm] *,html[data-calm] *::before,html[data-calm] *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+html[data-calm] .celebration{background:none;align-content:start;top:10px}
+html[data-calm] .celebration img{display:none}
+.welcome{background:linear-gradient(155deg,var(--f-hero-a),#7046e9);color:white;box-shadow:0 6px var(--f-brand-deep),0 14px 34px #3851ff28;border-radius:28px;text-align:center;padding:0 20px 22px;overflow:hidden}
+.welcome .sky{position:relative;background:radial-gradient(ellipse at center,#ffc86e38,transparent 67%);margin:0 -20px}
+.welcome .sky:before,.welcome .sky:after{content:"";position:absolute;inset:0;background:radial-gradient(circle,#ffffff9e 1.2px,transparent 1.7px) 0 0/53px 49px;animation:twinkle 3s alternate infinite}
+.welcome .sky:after{background-size:77px 65px;animation-delay:-2s}
+.welcome img{position:relative;z-index:1;height:clamp(100px,23svh,210px);max-width:100%;transform-origin:center 15%;animation:swing 4s ease-in-out infinite}
+#app .welcome h2{color:white!important;font:1000 24px/1.2 Nunito,sans-serif;margin:0 0 8px}
+#app .welcome p{color:#f4f5ff!important;font:700 15px/1.45 Nunito,sans-serif;max-width:340px;margin:0 auto 16px}
+#app .welcome .start{background:white!important;color:#283ecb!important;box-shadow:0 var(--button-depth) #28289a!important;border-radius:var(--button-radius)!important;display:flex;gap:12px;align-items:center;justify-content:center}
+@keyframes swing{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(3px)}}
+@keyframes twinkle{from{opacity:.2}to{opacity:.85}}
+@media(max-height:680px){#app .view-home .home-hello{margin:8px 0 14px}#app .view-home .home-hello h1{font-size:23px}.welcome img{height:100px}}

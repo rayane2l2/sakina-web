@@ -1,4 +1,4 @@
-import { phones, StreamingAlignment, wordsStatus } from "./alignment.js";
+import { phones, StreamingAlignment, wordsStatus } from "../js/alignment.js";
 
 const seedSize = 8;
 const maxOpening = 96;

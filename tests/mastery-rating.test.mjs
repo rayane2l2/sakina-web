@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { masteryRating } from "../app/js/page-review.js";
+import { masteryRating } from "../app/domain/page-review.js";
 
 test("mastered on the first try alone is clean", () => {
   assert.equal(masteryRating({ retries: 0, audioUsed: false }), "clean");

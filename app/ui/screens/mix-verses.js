@@ -29,6 +29,18 @@ export async function renderVerses(lines,units,center){
         const width=drawing.viewBox.baseVal.width;
         drawing.style.width='min(100%, '+(132*width/page.width)+'cqw, '+width*1.5+'px)';
         drawing.setAttribute('aria-hidden','true');
+        // The crop retains page coordinates. Each target ends at the midpoint
+        // of the gap to its neighbour. Medallions still jump to the verse.
+        const boxes=words.map(index=>page.words[index]).sort((a,b)=>a.x0-b.x0);
+        const bounds=drawing.viewBox.baseVal;
+        boxes.forEach((word,i)=>{
+          const left=i ? (boxes[i-1].x1+word.x0)/2 : word.x0;
+          const right=i+1<boxes.length ? (word.x1+boxes[i+1].x0)/2 : word.x1;
+          const hit=document.createElementNS(drawing.namespaceURI,'rect');
+          for(const [name,value] of Object.entries({x:left,y:bounds.y,width:right-left,height:bounds.height,fill:'transparent','data-position':word.word,'pointer-events':'all'}))
+            hit.setAttribute(name,value);
+          drawing.append(hit);
+        });
         if(!parts.has(id))parts.set(id,[]);
         parts.get(id).push(drawing);
       }

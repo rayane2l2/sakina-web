@@ -16,6 +16,7 @@ ONNX Runtime: https://github.com/microsoft/onnxruntime (MIT).
 Quran text: Tanzil Uthmani, https://tanzil.net — copied unchanged from the user's existing Sakina corpus. No translation or tafsir is included.
 Ibn Ashir text and audio: copied from the user's Sakina assets, including the user-provided video's verse cuts. Audio is available for verses 1–315; verses 316–317 have no supplied audio.
 Book, wordmark and interface identity: existing user-approved Sakina assets.
+Scheherazade New: SIL Open Font License (assets/Scheherazade-OFL.txt).
 Nunito font: SIL Open Font License; Amiri Quran font: SIL Open Font License.
 Capacitor: https://github.com/ionic-team/capacitor (MIT).
 

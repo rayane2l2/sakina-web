@@ -1,12 +1,12 @@
-import {readingTabs,phoneticPendingHTML,phoneticKeyHTML} from '../js/phonetic-view.js';
+import {phoneticPendingHTML,phoneticKeyHTML} from '../js/phonetic-view.js';
 import { tajweedLegend } from '../js/tajweed.js';
 import { modelPicker } from "../js/model-choice.js";
 import {
   canRecite,
   canCompleteLesson,
-  lessonInstruction,
+
 } from "../domain/lesson-core.js";
-import { learningView } from "./learning-view.js";
+import { learningView, studyHeader } from "./learning-view.js";
 import { speedDialog, speedTrigger } from "./speed-control.js";
 export function readingView(m, { button: b, icon, esc: e }) {
   const exitDialog = m.session ? lessonExitDialog(m, b, e) : "";
@@ -27,24 +27,17 @@ export function readingView(m, { button: b, icon, esc: e }) {
     busy: voiceBusy || Boolean(m.playing),
   });
   const isQuran = m.corpus === "quran";
-  const toolbar = `<div class="reader-toolbar">${isQuran
-    ? readingTabs(m.readingMode || "mushaf", b, "quran", true) +
-      b(visibilityIcon(m.hidden), m.hidden ? "show-text" : "hide-text", "reader-visibility icon-btn", `aria-label="${m.hidden ? "Afficher" : "Cacher"} le texte"`)
-    : readingTabs(m.matnPhonetic ? "phonetic" : "text", b, m.corpus) +
-      b(m.hidden ? "Afficher" : "Cacher", m.hidden ? "show-text" : "hide-text", "compact")}</div>`;
   const validate = isQuran && m.session;
-  const back = b("‹", "close-reader", "icon-btn", 'aria-label="Retour au menu précédent"');
-  const menu = b("⋯", "reader-menu", "icon-btn", 'aria-label="Options de lecture"');
-  const header = isQuran
-    ? `<header class="reader-head quran-heading">${back}<h1>${e(m.title)}</h1>${toolbar}${menu}<span class="small muted">${e(m.subtitle)}</span></header>`
-    : `<header class="reader-head">${back}<div><span class="eyebrow">${m.session ? "SÉANCE GUIDÉE" : "LECTURE LIBRE"}</span><h1>${e(m.title)}</h1><span class="small muted">${e(m.subtitle)}</span></div>${menu}</header>`;
+  const eye=b(visibilityIcon(m.hidden),m.hidden?"show-text":"hide-text","study-eye reader-visibility",`aria-label="${m.hidden?"Afficher":"Cacher"} le texte"`);
+  const menu=b("⋯","reader-menu","study-menu",'aria-label="Options de lecture"');
+  const label=!m.session && m.unitLabel==="hadith"?"Les 40 hadiths":!m.session?"Lecture libre":m.exerciseKind?m.stepTitle:({ancrage:"Ancrage",liaison:"Liaison",reparation:"Réparation",entretien:"Entretien"})[m.circuit]||"Révision";
+  const heading=isQuran && m.session ? (m.rangeTitle||m.subtitle) + (m.pageReview?.repetitions>1?` · ×${m.pageReview.repetitions}`:"") : (m.subtitle?.split(" · ")[0]===m.title ? "Texte intégral" : m.subtitle?.split(" · ")[0]);
+  const header=studyHeader(m,b,e,{label,heading,eye,menu,progress:m.stepIndex});
   return `<div class="reader-hud reader-hud-top">${header}
  ${m.repairTargets?.length ? `<p class="small repair-targets">À réécouter et relire · ${m.repairTargets.map(id => b(e(id),"listen-reading-verse","text",`data-id="${e(id)}"`)).join("")}</p>` : ""}
  ${m.junctionContext ? `<details class="review-junction"><summary>Enchaîne depuis le dernier verset de la page précédente</summary><p lang="ar" dir="rtl">${e(m.junctionContext)}</p></details>` : ""}
  ${m.exercisePrompt ? `<p class="review-exercise-prompt" lang="ar" dir="rtl">${e(m.exercisePrompt)}…</p>` : ""}
- ${validate ? `<div class="progress portion-progress" role="progressbar" aria-label="Progression de la séance" aria-valuenow="${m.stepIndex}" aria-valuemax="${m.stepCount}"><i style="width:${100 * m.stepIndex / m.stepCount}%"></i></div>` : m.session ? `<div class="lesson-strip"><div class="spread"><b>${e(m.stepTitle)}</b><span>${m.stepIndex + 1}/${m.stepCount}</span></div><div class="progress"><i style="width:${(100 * (m.stepIndex + 1)) / m.stepCount}%"></i></div><p>${e(lessonInstruction(m.practiceKind, m.phase, m.needsAudio, m.recognitionAllowed))}</p></div>` : ""}
- ${isQuran ? "" : toolbar}</div>
-
+ </div>
  <main class="reader-stage ${m.matnPhonetic?'phonetic-reading':''} ${m.verseMode ? "verse-reading-stage" : ""}" id="reader-stage" ${m.corpus === "quran" ? 'tabindex="0" aria-label="Page du Coran"' : ""}>${m.comparison ? `<div class="similar-comparison" dir="rtl">${m.comparison.map(text=>`<p lang="ar">${e(text)}</p>`).join("")}</div>` : m.corpus === "quran" ? (m.verseMode ? m.verseHTML : '<div id="printed-mushaf"></div>') : m.matnPhonetic&&!m.phoneticAvailable ? phoneticPendingHTML() : m.matnLyrics ? m.lyricsHTML : `<div class="matn-page ${m.unitLabel === 'hadith' ? 'hadith-page' : ''}" dir="${m.matnPhonetic ? 'ltr' : 'rtl'}" lang="${m.matnPhonetic ? 'fr' : 'ar'}" ${m.unitLabel === 'hadith' ? 'tabindex="0" role="region" aria-label="Texte du hadith"' : ''}>${m.textHTML}</div>`}</main>
  ${m.corpus !== "quran" && !m.matnLyrics && m.sheets > 1 ? `<div class="sheet-nav">${b("‹", "sheet-previous", "icon-btn", `aria-label="Feuillet précédent" ${m.sheet === 0 ? "disabled" : ""}`)}<span>${m.sheet + 1} / ${m.sheets} ${m.corpus === "quran" ? "pages" : "feuillets"}</span>${b("›", "sheet-next", "icon-btn", `aria-label="Feuillet suivant" ${m.sheet >= m.sheets - 1 ? "disabled" : ""}`)}</div>` : ""}
  <div class="reader-hud reader-hud-bottom"><div class="reader-status ${m.recognitionAllowed ? "recitation-status" : ""}" role="status"><span id="listen-status">${m.audioLoading?"Chargement de l’audio…":m.playing ? `Écoute ${m.repeatNow}` : m.session ? (m.phase === "listen" ? `${m.listened} / ${m.listenGoal} écoutes` : "Récitation libre · à ton rythme") : m.verseMode ? "" : "Touche le texte pour écouter."}</span>${m.recognitionAllowed ? `<span id="engine-status">${m.voice.status === "idle" ? "" : e(m.voiceLabel)}</span>` : "<span>Écoute · rappel de mémoire</span>"}<span id="voice-feedback">${m.voice.error ? e(m.voice.error) : m.voice.final ? "Repères automatiques à vérifier." : ""}</span></div>

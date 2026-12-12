@@ -100,7 +100,7 @@ export function verseBookPosition(scroller) {
   const sheet = scroller?.querySelector('.quran-book-sheet');
   if (!sheet?.children.length) return null;
   const top = scroller.getBoundingClientRect().top;
-  const row = visibleBookRow(sheet, top + 1);
+  const row = visibleBookRow(sheet, top + 10);
   return {
     id: row.dataset.verseKey || row.dataset.bookHeadingFor,
     heading: Boolean(row.dataset.bookHeadingFor),
@@ -129,9 +129,25 @@ export function mountVerseBook(scroller, config, escape) {
   const id = CSS.escape(units[at].id);
   const target = (restored?.heading !== false && sheet.querySelector(`[data-book-heading-for="${id}"]`))
     || sheet.querySelector(`[data-verse-key="${id}"]`);
-  if (restored?.top === 0 && start === 0) scroller.scrollTop = 0;
-  else if (target && (at > 0 || restored))
-    scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (restored?.offset ?? 8);
+  // The Arabic face can finish loading after the first layout. Preserve
+  // the selected verse through that reflow, unless the user already moved.
+  const align = () => {
+    if (restored?.top === 0 && start === 0) scroller.scrollTop = 0;
+    else if (target && (at > 0 || restored))
+      scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (restored?.offset ?? 8);
+  };
+  align();
+  let adjusting = document.fonts?.status === "loading";
+  if (adjusting) {
+    const cancel = () => { adjusting = false; };
+    const events = ["pointerdown","wheel","keydown"];
+    events.forEach(name=>scroller.addEventListener(name,cancel,{passive:true}));
+    document.fonts.ready.then(()=>{
+      events.forEach(name=>scroller.removeEventListener(name,cancel));
+      if (adjusting && scroller.isConnected && target?.isConnected) align();
+      adjusting = false;
+    });
+  }
 
   let frame = 0;
   scroller.addEventListener('scroll', () => {
@@ -140,7 +156,7 @@ export function mountVerseBook(scroller, config, escape) {
       frame = 0;
       if (!scroller.isConnected) return;
       const position = verseBookPosition(scroller);
-      if (position) onVerse?.(units[byId.get(position.id)]);
+      if (position && !adjusting) onVerse?.(units[byId.get(position.id)]);
       if (scroller.scrollTop < 350 && start > 0) {
         const first = sheet.firstElementChild;
         const before = first.getBoundingClientRect().top;

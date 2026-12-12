@@ -93,6 +93,7 @@ import {
   redrawMushaf,
   centerMushafVerse,
   updateMushaf,
+  previewPrintedWord,
   updateMushafLearning,
   updateMushafPlayback,
 } from "../ui/mushaf-view.js";
@@ -184,6 +185,7 @@ let db = load(),
   offlineCount = 0,
   offlineTotal = 0;
 const wordAudio = new QuranWordAudio();
+let pronunciation = null;
 audio.setSpeed(db.settings.playbackRate);
 let reminders = null,
   reminderTimer = null,
@@ -407,6 +409,7 @@ systemAppearance.addEventListener("change", applyAppearance);
 
 let lastScreenBeforeRender;
 function render() {
+  cancelPronunciation();
   effects.configure(db.settings);
   applyAppearance();
   const motionKey = view + ":" + (session ? session.program.id + ":" + session.index + ":" + session.phase : "");
@@ -468,7 +471,7 @@ function render() {
   layoutObserver?.disconnect();
   root.innerHTML = `<div class="shell ${view === "reader" ? (currentCorpus() === "quran" && !simpleLearning() ? "reading quran-reader" : "reading") : bookStudy ? "book-study" : wizardOpen ? "wizard-shell" : `app-screen view-${view}`}">${view !== "reader" && !bookStudy && !wizardOpen ? masthead() : ""}${view === "home" ? home() : view === "mix" ? listenScreen({corpora,programmes:db.programs,plan:prog,resolve:resolveQuran,name:id=>section("quran",id)?.name || id,reciter:db.settings.reciter,esc,button,title}) : view === "finish-surah" ? finishSurahPage() : view === "library" ? library() : view === "map" ? mapView() : view === "programs" ? programs() : view === "new" ? newProgram() : view === "books" ? books.render() : view === "reader" ? readerView() : settings()}</div>${view !== "reader" && !bookStudy && !wizardOpen ? nav() : ""}`;
   if (view==="reader" || wizardOpen || bookStudy) closeMix();
-  mountMix(root,audio);
+  mountMix(root,audio,pronounce,cancelPronunciation);
   if (view === "new") guide().mountPicker();
   const nextVerseScroll = root.querySelector('.quran-verse-scroll');
   if (nextVerseScroll && !session) {
@@ -526,6 +529,8 @@ function render() {
       mountedWidth = next.width;
       const sheets = readerSheets(),
         sheet = sheets[Math.min(reader.sheet || 0, sheets.length - 1)];
+      const printedHost=root.querySelector("#printed-mushaf");
+      if (printedHost) printedHost.dataset.scope=motionKey;
       mountMushaf({
         units: session ? currentUnits() : corpora.quran.sections.flatMap(s=>s.units),
         hidden: isHidden(),
@@ -536,10 +541,11 @@ function render() {
         playingWord: playingPrintedWord,
         pageNumbers: session ? sheets.map(s=>s.page) : Array.from({length:604},(_,i)=>i+1),
         initialPage: sheet.page,
-        scrollTop: Number(mushafPage)===sheet.page ? mushafTop : null,
-        onPage: (page)=>{const host=root.querySelector("#printed-mushaf");if(host)host.dataset.currentPage=page;if(session){const index=sheets.findIndex(s=>s.page===page);if(index>=0)reader.sheet=index;updateReviewLocation(page);}else{if(!voiceBusy()){reader.page=page;const unit=pageUnits.find(u=>u.page===page);if(unit?.wordRefs[0])reader.sid=String(unit.wordRefs[0].s);if(db.freeReading?.page!==page){db.freeReading=readingPlace(reader,"quran");clearTimeout(freeReadingSaveTimer);freeReadingSaveTimer=setTimeout(stateSave,200);}}const title=root.querySelector(".reader-head h1"),subtitle=root.querySelector(".reader-head .small");if(title)title.textContent=section("quran",reader.sid).name;if(subtitle)subtitle.textContent=`Page ${page} · lecture libre`;const position=root.querySelector(".quran-page-position");if(position)position.textContent=`${page} / 604`;}},
+        scrollTop: previousMushaf?.dataset.scope===motionKey && Number(mushafPage)===sheet.page ? mushafTop : null,
+        onPage: (page)=>{const host=root.querySelector("#printed-mushaf");if(host)host.dataset.currentPage=page;if(session){const index=sheets.findIndex(s=>s.page===page);if(index>=0)reader.sheet=index;updateReviewLocation(page);}else{if(!voiceBusy()){reader.page=page;const unit=pageUnits.find(u=>u.page===page);if(unit?.wordRefs[0])reader.sid=String(unit.wordRefs[0].s);if(db.freeReading?.page!==page){db.freeReading=readingPlace(reader,"quran");clearTimeout(freeReadingSaveTimer);freeReadingSaveTimer=setTimeout(stateSave,200);}}const title=root.querySelector(".reader-head h1"),subtitle=root.querySelector(".reader-head .small");if(title)title.textContent=section("quran",reader.sid).name;if(subtitle)subtitle.textContent=`Page ${page}`;const position=root.querySelector(".quran-page-position");if(position)position.textContent=`${page} / 604`;}},
         statuses: cues(),
         revealedAyahs: reader.revealedAyahs || [],
+        onWord: pronounce,
         onVerse: (id) => {
           if (voiceBusy()) return;
           if (!session) {
@@ -604,7 +610,7 @@ function updateBookReadingPlace(unit, page = null) {
   reader.index = Number(n) - 1;
   reader.anchorId = unit.id;
   if (page) reader.page = page;
-  else if (!(unit.pages || [unit.page]).includes(reader.page)) reader.page = unit.page;
+  else if (!(unit.pages || [unit.page]).includes(reader.page)) reader.page = unit.pages?.[0] || unit.page;
   db.freeReading = readingPlace(reader, 'quran');
   clearTimeout(freeReadingSaveTimer);
   freeReadingSaveTimer = setTimeout(stateSave, 200);
@@ -612,7 +618,7 @@ function updateBookReadingPlace(unit, page = null) {
   const subtitle = root.querySelector('.reader-head .small');
   const position = root.querySelector('.quran-page-position');
   if (title) title.textContent = section('quran', sid).name;
-  if (subtitle) subtitle.textContent = `Page ${reader.page} · lecture libre`;
+  if (subtitle) subtitle.textContent = `Page ${reader.page}`;
   if (position) position.textContent = `${reader.page} / 604`;
 }
 function isHidden() {
@@ -1054,7 +1060,7 @@ function applyPrior(p, form) {
   };
 }
 let programWizard;
-function guide(){return programWizard??=createProgramWizard({corpora,index:pageIndex,M,resolve:findUnit,today:day,refresh:render,onExit:()=>{view="programs";render();},onBooks:()=>books.chooseForProgram(),onSave:(p,start)=>{p=start?startReviewCircuits(seedProgrammeReview(p,pageIndex,resolveQuran,day()),day()):migrateReview(p);if(start&&p.corpus==="quran")p.memo=seedLongSurahs(p.memo,corpora.quran.sections,id=>findUnit("quran",id),day());if(db.programs.some(x=>x.id===p.id)){const previous=db.programs.find(x=>x.id===p.id);if(JSON.stringify(previous.goal)!==JSON.stringify(p.goal))forgetLesson(db,p.id);db.programs=db.programs.map(x=>x.id===p.id?p:x);}else db.programs.push(p);stateSave();editing=null;if(start)void startProgram(p.id).catch(e=>toast(e.message));else{view="programs";render();}toast("Programme enregistré.");}});}
+function guide(){return programWizard??=createProgramWizard({onWord:pronounce,corpora,index:pageIndex,M,resolve:findUnit,today:day,refresh:render,onExit:()=>{view="programs";render();},onBooks:()=>books.chooseForProgram(),onSave:(p,start)=>{p=start?startReviewCircuits(seedProgrammeReview(p,pageIndex,resolveQuran,day()),day()):migrateReview(p);if(start&&p.corpus==="quran")p.memo=seedLongSurahs(p.memo,corpora.quran.sections,id=>findUnit("quran",id),day());if(db.programs.some(x=>x.id===p.id)){const previous=db.programs.find(x=>x.id===p.id);if(JSON.stringify(previous.goal)!==JSON.stringify(p.goal))forgetLesson(db,p.id);db.programs=db.programs.map(x=>x.id===p.id?p:x);}else db.programs.push(p);stateSave();editing=null;if(start)void startProgram(p.id).catch(e=>toast(e.message));else{view="programs";render();}toast("Programme enregistré.");}});}
 function newProgram() {
   return guide().render()+(editing?`<div class="qa-manage-actions">${button("Mettre en pause / réactiver","pause-program","secondary",`data-id="${editing}"`)}${button("Archiver","archive-program","secondary",`data-id="${editing}"`)}${button("Supprimer ce programme","delete-program","danger",`data-id="${editing}"`)}</div>`:"");
 }
@@ -1134,7 +1140,7 @@ function readerView() {
     sheets = readerSheets();
   const pageReview = currentPageReview();
   const review = corpus === "quran" && session?.current.kind === "review";
-  const refs = review ? units.flatMap(unit => unit.wordRefs || []) : [];
+  const refs = session && corpus==="quran" ? units.flatMap(unit => unit.wordRefs || []) : [];
   const sections = new Set(refs.map(word => word.s));
   reader.sheet = Math.max(0, Math.min(reader.sheet || 0, sheets.length - 1));
   const hidden = isHidden(),
@@ -1172,7 +1178,9 @@ function readerView() {
             )
           : "",
       swipeHint: false,
-      title: sections?.size > 1 ? "Révision" : session?.current.dailyMatn ? corpusName(corpora[corpus]) : s.name,
+      circuit: session?.current.circuit,
+      rangeTitle: sections.size>1 ? pageLabel : verseLabel.slice(3),
+      title: sections?.size > 1 ? "Plusieurs sourates" : session?.current.dailyMatn ? corpusName(corpora[corpus]) : s.name,
       subtitle: session?.current.dailyMatn
         ? "Tout l’acquis · récitation quotidienne"
         : corpus === "quran"
@@ -1401,7 +1409,7 @@ function settings() {
     )
     .join(
       "",
-    )}</select></label><label>Voix des mots<select id="word-voice"><option value="quran-com" ${wordVoice(db.settings.wordVoice) === "quran-com" ? "selected" : ""}>Mots détachés · Quran.com</option><option value="minshawi" ${wordVoice(db.settings.wordVoice) === "minshawi" ? "selected" : ""}>Minshawi · extraits</option></select></label><label class="sound-choice"><input type="checkbox" id="mistake-sound" ${db.settings.mistakeSound !== false ? "checked" : ""}> Son discret pour les écarts stables</label><label>Répétitions en lecture libre<input type="number" id="repeat" min="1" max="20" value="${db.settings.repeat}"></label></section><section class="card"><h2>Sauvegarde</h2><div class="row">${button("Exporter", "export", "secondary")}<label class="btn secondary file-label">Importer<input type="file" id="backup-file" accept="application/json" hidden></label></div>${button("Installer Sakina.me", "install", "text block")}<p class="small muted">Sur iPhone : Safari → Partager → Sur l’écran d’accueil.</p></section><details class="card"><summary>À propos du suivi vocal</summary><p class="small muted">Sakina.me</p><p>Zipformer Quran v3.1 · Quran Lab, via ReciteQuran et le moteur local sherpa-onnx. Reconnaissance des phonèmes en Hafs. Retours expérimentaux, sans validation automatique du tajwid.</p><p>Application personnelle et gratuite. Aucune publicité, aucun compte, aucun envoi d’audio.</p><a href="vendor/LICENSE-ReciteQuran.txt">Conditions ReciteQuran</a> · <a href="THIRD_PARTY_NOTICES.txt">Sources et licences</a></details>`;
+    )}</select></label><label>Voix des mots<select id="word-voice"><option value="quran-com" ${wordVoice(db.settings.wordVoice) === "quran-com" ? "selected" : ""}>Mots détachés · Quran.com</option><option value="minshawi" ${wordVoice(db.settings.wordVoice) === "minshawi" ? "selected" : ""}>Minshawi · extraits</option></select></label><label class="sound-choice"><input type="checkbox" id="mistake-sound" ${db.settings.mistakeSound !== false ? "checked" : ""}> Son discret pour les écarts stables</label><label>Répétitions en lecture libre<input type="number" id="repeat" min="1" max="20" value="${db.settings.repeat}"></label></section><section class="card"><h2>Sauvegarde</h2><div class="row">${button("Exporter", "export", "secondary")}<label class="btn secondary file-label">Importer<input type="file" id="backup-file" accept="application/json" hidden></label></div>${button("Installer Sakina.me", "install", "text block")}<p class="small muted">Sur iPhone : Safari → Partager → Sur l’écran d’accueil.</p></section><details class="card"><summary>À propos du suivi vocal</summary><p class="small muted">Sakina Next · aperçu local</p><p>Zipformer Quran v3.1 · Quran Lab, via ReciteQuran et le moteur local sherpa-onnx. Reconnaissance des phonèmes en Hafs. Retours expérimentaux, sans validation automatique du tajwid.</p><p>Application personnelle et gratuite. Aucune publicité, aucun compte, aucun envoi d’audio.</p><a href="vendor/LICENSE-ReciteQuran.txt">Conditions ReciteQuran</a> · <a href="THIRD_PARTY_NOTICES.txt">Sources et licences</a></details>`;
 }
 async function resetVoice() {
   errorStreak.reset();
@@ -1745,7 +1753,7 @@ async function openReader(corpus, sid, index = 0) {
     sid,
     index,
     page:
-      corpus === "quran" ? section(corpus, sid).units[index]?.page || 1 : null,
+      corpus === "quran" ? section(corpus, sid).units[index]?.pages?.[0] || section(corpus, sid).units[index]?.page || 1 : null,
     anchorId: corpus === "quran" ? section(corpus, sid).units[index]?.id : null,
     hidden: false,
     reveal: false,
@@ -1872,7 +1880,59 @@ async function startProgram(id, mode = "daily") {
 }
 let freeAudioLoading=false;
 let listenRun = 0;
+// One short preview, shared by the printed page, transliteration and lyrics.
+// A word never counts as an entire listen or changes the learner's phase.
+
+function cancelPronunciation() {
+  if (!pronunciation) return;
+  pronunciation = null;
+  audio.stop();
+  previewPrintedWord(null);
+  playingWord = playingPrintedWord = null;
+  if (view === "reader") updateVoiceDOM();
+}
+async function pronounce(id, position, coordinate = "printed") {
+  if (voiceBusy()) return toast("Arrête le micro pour écouter un mot.");
+  const unit = findUnit("quran", id);
+  if (!unit || !Number.isInteger(position) || position < 1) return;
+  cancelPronunciation();
+  if (view === "reader" && (playing || freeAudioLoading || session?.audioRunning)) {
+    stopPlayback();
+    render();
+  }
+  const ticket = pronunciation = {};
+  const owner = view, step = session?.current;
+  try {
+    const cursor = await wordAudio.positions(id, position, coordinate);
+    let clips = [];
+    if (wordVoice(db.settings.wordVoice) === "minshawi" && cursor.canonical) {
+      const range = await wordAudio.range(id, cursor.canonical);
+      if (range) clips = [{...unit, sources:null, audioRange:range}];
+    }
+    if (!clips.length) {
+      const recordings = await wordAudio.recordings(id, position, coordinate);
+      clips = recordings.map(r=>({...unit,sources:null,wordAudioURL:r.url,playbackIdentity:r.url,printedWordKey:r.printedKey}));
+    }
+    if (ticket !== pronunciation || owner !== view || step !== session?.current || voiceBusy()) return;
+    if (!clips.length) return toast("L’audio de ce mot est indisponible.");
+    await audio.play("quran",clips,"minshawi",1,clip=>{
+      if (ticket !== pronunciation || !clip) return;
+      playingPrintedWord = clip.printedWordKey || (cursor.printed ? id+":"+cursor.printed : null);
+      playingWord = cursor.canonical ? id+":"+cursor.canonical : null;
+      if (owner === "reader") {
+        if (session?.current.kind === "review") session.reviewAudioUsed=true;
+        updateVoiceDOM();
+      }
+      if (owner === "reader" || owner === "new") previewPrintedWord(playingPrintedWord);
+    });
+  } catch (err) {
+    if (ticket === pronunciation) toast(err.message);
+  } finally {
+    if (ticket === pronunciation) cancelPronunciation();
+  }
+}
 function stopPlayback() {
+  cancelPronunciation();
   closeMix();
   freeAudioLoading=false;
   listenRun++;
@@ -1886,6 +1946,7 @@ function stopPlayback() {
   centerMushafVerse(null);
 }
 async function listen(units = currentUnits(), extra = false, options = {}) {
+  cancelPronunciation();
   if (session?.current.kind === "review") session.reviewAudioUsed = true;
   if(!session)freeAudioLoading=true;
   const token = ++listenRun,
@@ -2366,50 +2427,7 @@ async function action(el) {
     return;
   }
   if (a === "listen-word") {
-    const id = el.dataset.id,
-      position = Number(el.dataset.position),
-      unit = findUnit("quran", id);
-    if (!unit) return;
-    stopPlayback();
-    updateVoiceDOM();
-    const request = listenRun;
-    el.disabled = true;
-    try {
-      const coordinate = el.dataset.coordinate || "canonical",
-        cursor = await wordAudio.positions(id, position, coordinate);
-      let units = [];
-      if (wordVoice(db.settings.wordVoice) === "quran-com")
-        units = (await wordAudio.recordings(id, position, coordinate)).map(
-          (r) => ({
-            ...unit,
-            wordAudioURL: r.url,
-            playbackIdentity: r.url,
-            printedWordKey: r.printedKey,
-          }),
-        );
-      else {
-        const selected = coordinate === "printed" ? cursor.canonical : position,
-          range = selected ? await wordAudio.range(id, selected) : null;
-        if (range) units = [{ ...unit, audioRange: range }];
-      }
-      if (request !== listenRun || view !== "reader" || !verseMode()) return;
-      if (!units.length) {
-        toast(
-          "Cet audio du mot n’est pas disponible. Tu peux écouter le verset entier.",
-        );
-        return;
-      }
-      await listen(units, false, {
-        reciter: "minshawi",
-        repeats: 1,
-        word: position,
-        wordCursor: cursor,
-        readingOnly: true,
-      });
-    } finally {
-      if (el.isConnected) el.disabled = false;
-    }
-    return;
+    return pronounce(el.dataset.id, Number(el.dataset.position), el.dataset.coordinate || "canonical");
   }
   if (a === "read-quran") {
     books.leave();
@@ -3026,7 +3044,7 @@ async function offlineStore() {
       return createOfflineStore({
         manifest: await response.json(),
         baseURL: location.href,
-        shellCache: "sakina-recite-v4705",
+        shellCache: "sakina-recite-v4710",
       });
     })().catch((error) => {
       offlineStorePromise = null;
@@ -3167,6 +3185,12 @@ root.addEventListener("input", (e) => {
 root.addEventListener("change", async (e) => {
   const el = e.target;
   try {
+    if (el.id==="preview-words") {
+      cancelPronunciation();
+      const instruction=root.querySelector(".guide-mushaf-instruction");
+      if(instruction)instruction.textContent=el.checked?"Touche un mot pour l’écouter.":"Touche le dernier verset que tu connais.";
+      return;
+    }
     if(view==="new"&&guide().change(el))return;
     if (el.dataset.effect) {
       effects.change(el, db.settings);

@@ -120,7 +120,7 @@
 #app .mix-lines.mix-ayat button{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px 7px;min-height:70px;padding:12px 6px}
 #app .mix-ayat button svg{height:auto;flex:none;max-width:100%}
 #app .mix-ayat button svg path{fill:currentColor!important}
-#app .mix-lines button{display:block;text-align:center;white-space:normal;width:100%;font:400 28px/1.95 Amiri,serif;opacity:.56;transition:opacity .3s;padding:12px;border-radius:15px}
+#app .mix-lines button{display:block;text-align:center;white-space:normal;width:100%;font:400 28px/1.95 "Scheherazade New",serif;opacity:.56;transition:opacity .3s;padding:12px;border-radius:15px}
 #app .mix-lines button.now{opacity:1;background:#ffffff16}
 #app .mix-player .transport{flex-shrink:0}
 #app .mix-player .mix-now span{text-align:left}
@@ -134,3 +134,107 @@
  .deck header span{display:none}
 }
 @media(prefers-reduced-motion:reduce){#app .mix-full,.deck-stage .cover{animation:none!important}}
+
+@media(max-width:380px){
+ #app .app-screen .masthead{gap:6px!important}
+ #app .masthead .app-brand{min-width:0;gap:5px;font-size:clamp(17px,5.55vw,21px)!important;letter-spacing:-.7px}
+ #app .masthead .app-brand img{width:30px;height:30px}
+ #app .masthead :is(.settings-link,.app-back,#offline-badge){min-width:39px!important;width:39px!important;min-height:40px!important;height:40px!important}
+}
+@media(max-width:345px){
+ #app .masthead .app-brand{font-size:17px!important}
+ #app .masthead .app-brand img{width:26px;height:26px}
+}
+/* Shared interaction language: a raised resting face, a short press and elastic release. */
+.sakina-spark{position:fixed;z-index:10010;width:13px;height:13px;margin:-6px;pointer-events:none;clip-path:polygon(50% 0,63% 35%,100% 50%,63% 64%,50% 100%,36% 63%,0 50%,36% 36%)}
+#app #mix .mix-hero{box-shadow:0 5px #21184d,0 18px 30px -10px #3b2b8e50}
+#app #mix .mix-tools [data-mix=all]{box-shadow:0 4px #c6c4f8,0 7px 14px #1713434d}
+#mix .mix-heading small{display:inline-grid;place-items:center;min-width:27px;min-height:24px;box-shadow:0 2px var(--f-brand-press)}
+#mix .mix-group{border-bottom:0;background:var(--f-surface);border:1px solid var(--f-line);border-radius:20px;box-shadow:0 4px var(--f-line);margin-bottom:12px;padding:10px 5px 10px 11px}
+#mix .mix-group:has(.now){border-color:var(--highlight);box-shadow:0 4px var(--highlight)}
+#mix .mix-indicator{background:var(--f-brand-soft);box-shadow:0 3px var(--f-brand-press)}
+#mix .cover{box-shadow:0 3px 0 #17134328}
+#mix .mix-verses button{background:var(--f-surface-2);box-shadow:0 2px var(--f-line)}
+#mix .mix-group .mix-verses{padding:3px 6px 6px 0}
+#mix .mix-hero::before{inset:-5px}
+.mix-sky{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.mix-sky i{position:absolute;top:14%;left:62%;width:12px;height:14px;background:#fff4ad;clip-path:polygon(50% 0,60% 38%,100% 50%,60% 61%,50% 100%,39% 61%,0 50%,39% 38%)}
+.mix-sky i:nth-child(2){left:89%;top:19%;width:9px}
+.mix-sky i:nth-child(3){left:51%;top:38%;width:8px}
+.mix-sky i:nth-child(4){left:78%;top:7%;width:7px}
+.mix-sky i:nth-child(5){left:42%;top:11%;width:6px}
+.mix-eq{display:flex;gap:2px;align-items:center;height:18px}
+.mix-eq i{width:2.6px;height:7px;background:currentColor;border-radius:4px}
+.mix-eq i:nth-child(2){height:14px}.mix-eq i:nth-child(3){height:10px}
+@media (max-width:365px){
+ #mix .mix-row .cover{width:43px}
+ #mix [data-mix=start]{gap:7px}
+ #mix .mix-row small{font-size:11px}
+ #mix .mix-row strong{font-size:14px}
+}
+@media (prefers-reduced-motion:no-preference){
+ html:not([data-calm]) .mix-sky i{animation:sk-glint 2.8s infinite ease-in-out}
+ .mix-sky i:nth-child(even){animation-delay:-1.1s!important}
+ .mix-sky i:nth-child(3n){animation-delay:-1.9s!important}
+ .mix-sky::after{content:"";position:absolute;top:4%;right:5%;height:2px;width:18%;border-radius:99px;background:linear-gradient(90deg,#fff9cf,transparent);opacity:0;animation:sk-comet 7s 1s ease-in infinite}
+ #mix .mix-hero::before{animation:sk-sky 15s ease-in-out infinite alternate}
+ #app .mix-hero .mix-tools{animation:sk-rise .48s .12s backwards}
+ #app .mix-hero h2{animation:sk-rise .48s .05s backwards}
+ #app .mix-row [aria-expanded] svg{transition:transform .3s cubic-bezier(.2,1.6,.4,1)}
+ .pulsing .mix-eq i{animation:sk-eq .58s ease-in-out infinite alternate}
+ .pulsing .mix-eq i:nth-child(2){animation-delay:-.36s;animation-duration:.43s}
+ .pulsing .mix-eq i:nth-child(3){animation-delay:-.19s;animation-duration:.38s}
+ .pulsing .mix-eq i:nth-child(4){animation-delay:-.5s}
+ .pulsing .cover{animation:sk-float 3.8s infinite ease-in-out}
+ .mix-player{animation:sk-rise .36s ease-out}
+ .mix-full.pulsing .deck-stage .cover{animation:sk-float 5s infinite ease-in-out}
+ .mix-full .deck-stage{animation:sk-rise .36s ease-out}
+ .mix-full .deck-meta{animation:sk-rise .4s .06s backwards}
+ .mix-full .mix-lines button{transition:opacity .32s,background-color .32s!important}
+ #mix .mix-verses:not([hidden]) button:nth-child(-n+14){animation:sk-bounce .35s backwards}
+ #mix .mix-verses button:nth-child(even){animation-delay:.055s}
+ #mix .mix-verses button:nth-child(3n){animation-delay:.11s}
+ #app :is(.btn,.goal-orb,.nav button,.section-row,.guide-choice,.map-tab,.surah-tile,.mix-indicator,.mix-tools button,.seg button,.transport button,.mix-filters button,.stat-chip,.mix-verses button){
+   transition:scale .25s cubic-bezier(.17,1.9,.39,1),translate .23s ease-out,box-shadow .15s,background-color .22s,color .22s;
+ }
+ #app :is(.goal-orb,.nav button,.section-row,.guide-choice,.map-tab,.surah-tile,.mix-tools button,.seg button,.transport button,.mix-filters button,.mix-verses button):active,
+ #mix [data-mix=start]:active .mix-indicator{scale:.93;translate:0 2px;transition-duration:.06s}
+ #app .goal-trail path{animation:sk-trail 12s linear infinite}
+ #app .mic.recording{animation:sk-on-air 1.6s ease-out infinite}
+ #app :is(.guide-choice,.section-row,.map-tab,.surah-tile):active :is(.surah-number,.icon,.tile-n){scale:.88;rotate:-9deg}
+ #app .btn[data-grade],#app .btn.portion-validate{transition:scale .18s ease-out,box-shadow .16s}
+ #app .btn[data-grade]:active,#app .btn.portion-validate:active{scale:.94}
+ #app .tag:has(+ h2),#app .mix-heading small{animation:sk-bounce .45s ease-out}
+ #app .goal-node.current .goal-orb .icon{animation:sk-float 2.6s ease-in-out infinite}
+ #app .goal-ring .ring-fg{animation:sk-draw 1s cubic-bezier(.22,1,.36,1)}
+ #app .stars .icon{animation:sk-star 4.6s 1s infinite}
+ #app .stat-chip.lit .icon,.goal-lantern img{animation:sk-float 3.6s infinite}
+ #app .goal-go .icon,.welcome .start .icon{animation:sk-point 3.3s .65s ease-in-out infinite}
+ #app .program-guide main>h1,#app .reader-head h1,#app .form-card h2,.qa-answer{animation:sk-rise .32s ease-out}
+ #app .program-guide footer .primary,#app .reader-hud .recording .icon{animation:sk-bounce .32s ease-out}
+ #app .nav [aria-current] .icon{transform-origin:50% 80%}
+ #app .progress>i,#app .tile-bar>i{position:relative;overflow:hidden}
+ #app .progress>i::after,#app .tile-arrived .tile-bar>i::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 33%,#ffffff75 50%,transparent 67%);animation:sk-gloss 1.35s .3s backwards}
+ #app .program-guide .selected,#app .seg .selected,.map-tab.selected{animation:sk-select .27s ease-out}
+ #app dialog[open]:not(.mix-full){animation:sk-rise .32s}
+ #app details[open]>:not(summary){animation:sk-rise .22s}
+ #app .program-guide main .guide-choice.selected .icon{animation:sk-bounce .4s}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ html:not([data-calm]) #app :is(.guide-choice,.section-row,.surah-tile,.goal-orb,.mix-tools button,.btn.primary):hover:not(:active){translate:0 -2px}
+ html:not([data-calm]) #mix [data-mix=start]:hover .mix-indicator{scale:1.12}
+}
+@keyframes sk-trail{to{stroke-dashoffset:-120}}
+@keyframes sk-on-air{0%{box-shadow:0 0 0 0 #ff784c73}80%,100%{box-shadow:0 0 0 10px #ff784c00}}
+@keyframes sk-select{0%{scale:.91}68%{scale:1.035}100%{scale:1}}
+@keyframes sk-bounce{0%{scale:.76;opacity:.25}60%{scale:1.065}100%{scale:1;opacity:1}}
+@keyframes sk-gloss{from{translate:-110%}to{translate:110%}}
+@keyframes sk-rise{from{translate:0 12px;opacity:.35}72%{translate:0 -1.8px}to{translate:0;opacity:1}}
+@keyframes sk-comet{0%,70%{transform:translate(100%,-8px) rotate(-26deg);opacity:0}75%{opacity:1}84%,100%{transform:translate(-190%,64px) rotate(-26deg);opacity:0}}
+@keyframes sk-sky{from{scale:1}to{scale:1.065;translate:-3px 1px}}
+@keyframes sk-float{0%,100%{translate:0 0;rotate:0deg}50%{translate:0 -3px;rotate:-1.6deg}}
+@keyframes sk-glint{0%,100%{scale:.3;opacity:.3;rotate:0deg}50%{scale:1.12;opacity:1;rotate:80deg}}
+@keyframes sk-eq{0%{scale:1 .55}100%{scale:1 1.45}}
+@keyframes sk-draw{from{stroke-dashoffset:163.36}}
+@keyframes sk-star{0%,65%,100%{rotate:0deg;scale:1}74%{rotate:-18deg;scale:1.18}82%{rotate:13deg;scale:.95}91%{rotate:-6deg;scale:1.08}}
+@keyframes sk-point{0%,65%,100%{translate:0}72%,88%{translate:4px}80%{translate:1px}}

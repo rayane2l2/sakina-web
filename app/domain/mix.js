@@ -1,4 +1,4 @@
-// A track keeps the exact set of selected verses. Never fill gaps with unplanned content.
+// Group raw scheduled items before expanding the listening range.
 export function groupTracks(rows, resolve, name) {
   const bySurah=new Map();
   for (const row of rows) {
@@ -12,18 +12,45 @@ export function groupTracks(rows, resolve, name) {
   }));
 }
 
-export function matnTracks(corpora, programmes, plan, whole=false){
+// Never change a lesson to make a playlist. Only scheduled chapters enter the mix,
+// then each is played from its beginning through the last known or scheduled verse.
+export function listeningTracks(rows, programmes, sections, resolve, name){
+  const tracks=groupTracks(rows,resolve,name);
+  const limits=new Map(tracks.map(t=>[String(t.art),t.units.at(-1).n]));
+  for(const p of programmes){
+    if(p.corpus!=='quran'||p.paused||p.archived)continue;
+    for(const fragment of Object.keys(p.memo.items)){
+      for(const id of resolve(fragment)?.sources??[fragment]){
+        const [sid,n]=id.split(':');
+        if(limits.has(sid)&&Number.isInteger(+n))limits.set(sid,Math.max(limits.get(sid),+n));
+      }
+    }
+  }
+  const catalog=new Map(sections.map(s=>[String(s.id),s.units]));
+  return tracks.map(t=>{
+    const chapter=catalog.get(String(t.art));
+    const units=chapter.slice(0,limits.get(String(t.art)));
+    return {...t,units,complete:units.length===chapter.length};
+  });
+}
+
+export function matnTracks(corpora, programmes, plan, whole=false, learnedOnly=false){
   const tracks=[];
   for(const corpus of Object.values(corpora)){
     if(corpus.id==='quran')continue;
     const programmesForBook=programmes.filter(p=>p.corpus===corpus.id&&!p.paused&&!p.archived);
     const due=new Set();
     if(!whole)for(const p of programmesForBook){
+      if(learnedOnly){
+        for(const id of Object.keys(p.memo.items))due.add(id);
+        continue;
+      }
       const {fresh=[],recent=[],revision=[]}=plan(p);
       const ids=[...fresh,...[...recent,...revision].flatMap(r=>r.ids??r.units??r.ayahs??[])];
       for(const id of ids.length?ids:Object.keys(p.memo.items))due.add(id);
     }
-    const selected=corpus.sections.flatMap(s=>s.units).filter(u=>whole||due.has(u.id));
+    const all=corpus.sections.flatMap(s=>s.units);
+    const selected=whole?all:learnedOnly?all.slice(0,all.findLastIndex(u=>due.has(u.id))+1):all.filter(u=>due.has(u.id));
     const recording=corpus.id==='ibn-ashir' && corpus.continuousAudio;
     const recorded=new Set(recording?.cues?.map(c=>c.id));
     const units=selected.filter(u=>recording?recorded.has(u.id):u.audio);

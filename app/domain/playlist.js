@@ -1,5 +1,5 @@
 // A printed fragment may point to several verses. Keep first occurrence order.
-// Audio files are per verse. Never include a neighbouring verse for context.
+// These rows identify today’s chapters. Listening expands them separately.
 export function playlist(programmes, plan, resolve) {
   const seen = new Set();
   const tracks = [];
@@ -7,8 +7,7 @@ export function playlist(programmes, plan, resolve) {
     if (p.corpus !== 'quran' || p.paused || p.archived) continue;
     const {fresh=[],recent=[],revision=[]} = plan(p);
     const reviews = [...recent,...revision].flatMap(r => r.ayahs ?? r.ids ?? r.units ?? []);
-    const learned = Object.keys(p.memo.items);
-    for (const [category,ids] of [['À apprendre',fresh],['À réviser',reviews],['Acquis récents',learned.slice(-10)]]) {
+    for (const [category,ids] of [['À apprendre',fresh],['À réviser',reviews]]) {
       for (const fragment of ids) {
         for (const id of resolve(fragment)?.sources ?? [fragment]) {
           if (seen.has(id) || !/^\d+:\d+$/.test(id) || !resolve(id)) continue;

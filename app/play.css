@@ -131,13 +131,13 @@ button.goal-orb:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,
 button.surah-tile { cursor: pointer; }
 button.surah-tile:active { transform: translateY(2px); }
 .tile-n { font-size: 10px; font-weight: 800; color: var(--play-muted); }
-.tile-ar { font-family: Amiri, "Amiri Quran", serif; font-size: 19px; line-height: 1.9; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-ar { font-family: "Scheherazade New", serif; font-size: 19px; line-height: 1.9; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-name { font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-text {
   font-size: 12px; font-weight: 700; line-height: 1.45; min-height: 2.9em; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere;
 }
-.tile-text:dir(rtl) { font-family: Amiri, "Amiri Quran", serif; font-size: 15px; line-height: 1.6; min-height: 3.2em; }
+.tile-text:dir(rtl) { font-family: "Scheherazade New", serif; font-size: 15px; line-height: 1.6; min-height: 3.2em; }
 .tile-bar { height: 5px; border-radius: 9px; background: var(--play-brand-soft); margin-top: auto; overflow: hidden; }
 .tile-text + .tile-bar, .tile-name + .tile-bar { margin-top: 5px; }
 .tile-bar i { display: block; height: 100%; background: var(--play-new); }

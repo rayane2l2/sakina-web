@@ -5,7 +5,7 @@ import {mountMushaf, updateMushafLearning} from './mushaf-view.js';
 import {learningWords} from '../js/mushaf-learning.js';
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function quranWholeVerseSizes(units,index,measure){const sizes=Object.fromEntries(units.map(u=>[u.id,0]));for(const page of index)for(const line of page.lines){const counts=new Map();for(const w of line.words){const id=`${w.s}:${w.a}`;counts.set(id,(counts.get(id)||0)+1);}for(const [id,n] of counts)if(id in sizes)sizes[id]+=n/line.words.length/(measure==='page'?page.lines.length:1);}return sizes;}
-export function createProgramWizard({corpora,index,M,today,onSave,onBooks,onExit,refresh,resolve}){
+export function createProgramWizard({corpora,index,M,today,onSave,onBooks,onExit,refresh,resolve,onWord}){
  let d=null,step=0,picker=null,editing=null,verseDraft=null;
  const all=c=>corpora[c].sections.flatMap(s=>s.units),choice=(text,action,attrs='',detail='')=>`<button type="button" class="guide-choice" data-guide="${action}" ${attrs}><span><strong>${E(text)}</strong>${detail?`<small>${E(detail)}</small>`:''}</span><span aria-hidden="true">›</span></button>`;
  const yesNo=(key,yes,no)=>`<div class="guide-row guide-yes-no">${[[true,yes],[false,no]].map(([value,title])=>`<button type="button" class="guide-choice ${d[key]===value?'selected':''}" data-guide="${key==='partial'?'partial':'known'}" data-value="${value?'yes':'no'}" aria-pressed="${d[key]===value}"><strong>${E(title)}</strong><span aria-hidden="true">${d[key]===value?'✓':'○'}</span></button>`).join('')}</div>`;
@@ -30,7 +30,7 @@ export function createProgramWizard({corpora,index,M,today,onSave,onBooks,onExit
  function selected(){if(editing)return editing.memo.units.map(id=>resolve(d.corpus,id)).filter(Boolean);if(d.corpus!=='quran')return all(d.corpus);const sections=new Set([...d.sections,...d.mastered,...d.recent,...(d.partial?[d.partialSurah]:[])]);return corpora.quran.sections.filter(s=>sections.has(s.id)).flatMap(s=>s.units);}
  function bucket(key,title,detail){return `<h1>${title}</h1><p class="muted">${detail}</p>${choice(d[key].length?`${d[key].length} sourates sélectionnées`:'Choisir les sourates','picker',`data-key="${key}"`)}<div class="guide-chips">${d[key].map(id=>`<button type="button" data-guide="remove" data-key="${key}" data-id="${id}">${E(label(id))} ×</button>`).join('')}</div><p class="guide-note">${key==='mastered'?'Des rappels espacés pour entretenir les acquis.':'Des révisions rapprochées pour consolider.'}</p>`;}
  function pickerPage(){
-  if(picker==='partialVerse')return `<h1>Jusqu’où connais-tu cette sourate ?</h1><p class="guide-mushaf-instruction">Touche le dernier verset que tu connais.</p><div id="reader-stage" class="reader-stage guide-mushaf"><div id="printed-mushaf"></div></div><label>Dernier verset<input id="guide-verse-number" type="number" min="1" max="${partialSection().units.length}" inputmode="numeric" value="${verseDraft.end||''}"></label>`;
+  if(picker==='partialVerse')return `<h1>Jusqu’où connais-tu cette sourate ?</h1><p class="guide-mushaf-instruction">Touche le dernier verset que tu connais.</p><div id="reader-stage" class="reader-stage guide-mushaf"><label class="word-preview-toggle"><input type="checkbox" id="preview-words"> Écouter les mots</label><div id="printed-mushaf"></div></div><label>Dernier verset<input id="guide-verse-number" type="number" min="1" max="${partialSection().units.length}" inputmode="numeric" value="${verseDraft.end||''}"></label>`;
   if(picker==='range')return `<h1>Les passages déjà appris</h1>${rangeUnits().map(u=>`<section class="guide-range"><p class="guide-arabic" dir="rtl">${E(u.text)}</p><small>${E(corpora[d.corpus].unit)} ${u.n}</small></section>`).join('')}`;
   const single=picker==='partialSurah'||picker==='singleTarget';
   return `<h1>Choisir ${single?'une sourate':'les sourates'}</h1><input type="search" class="guide-search" data-guide-search placeholder="Rechercher une sourate" aria-label="Rechercher une sourate">${!single?`<div class="guide-row"><button type="button" class="btn secondary" data-guide="amma">Tout Juz ‘Amma</button><button type="button" class="btn text" data-guide="clear">Tout retirer</button></div>`:''}<div class="guide-list">${corpora.quran.sections.map(s=>single?choice(s.name,picker==='singleTarget'?'single-select':'partial-select',`data-id="${s.id}" data-search-name="${E((s.name+' '+(s.ar||'')+' '+s.id).toLowerCase())}"`,`${s.units.length} versets`):`<label data-search-name="${E(s.name.toLowerCase())}"><input type="checkbox" data-guide-check="${s.id}" ${d[picker].includes(s.id)?'checked':''}><span>${E(s.name)}<small>${s.units.length} versets</small></span></label>`).join('')}</div>`;}
@@ -49,9 +49,9 @@ export function createProgramWizard({corpora,index,M,today,onSave,onBooks,onExit
   if(picker!=='partialVerse')return;
   const units=partialSection().units;
   void mountMushaf({
-   units,selection:true,fullPage:true,
+   units,onWord,selection:true,fullPage:true,
    pageNumbers:[...new Set(units.flatMap(u=>u.pages||[u.page]))],
-   initialPage:units[verseDraft.end-1]?.page||units[0].page,
+   initialPage:units[verseDraft.end-1]?.pages?.[0]||units[verseDraft.end-1]?.page||units[0].pages?.[0]||units[0].page,
    learning:learningWords(units.slice(0,verseDraft.end),[],[]),
    onVerse:id=>updateVerseDraft(Number(id.split(':')[1]),true),
   });

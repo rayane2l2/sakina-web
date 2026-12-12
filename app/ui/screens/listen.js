@@ -1,5 +1,5 @@
 import {playlist} from '../../domain/playlist.js';
-import {groupTracks,matnTracks,ranges} from '../../domain/mix.js';
+import {listeningTracks,matnTracks,ranges} from '../../domain/mix.js';
 import {MixAudio} from '../../adapters/mix-audio.js';
 import {renderVerses} from './mix-verses.js';
 const voices = {minshawi:'Minshawi',husary:'Husary',alafasy:'Alafasy'};
@@ -24,7 +24,7 @@ const track=()=>player?.track;
 const quran=t=>t.corpus==='quran';
 const heading=t=>quran(t)?'Versets':t.unit==='hadith'?'Hadiths':t.unit==='vers'?'Vers':'Passages';
 const span=t=>heading(t)+' '+ranges(t.units);
-const subtitle=t=>span(t)+(t.missing?' · audio partiel':'');
+const subtitle=t=>(t.complete?'Intégrale · '+plural(t.units.length):span(t))+(t.missing?' · audio partiel':'');
 const intro=()=>{
   const cut=track()?.recording?.cuts[player.index];
   return cut && player.local+cut.start<cut.lyric;
@@ -45,9 +45,9 @@ function selection(){
   const {programmes,plan,resolve,name,corpora}=data;
   if(tab==='matn')return matnTracks(corpora,programmes,plan,true);
   const rows=playlist(programmes,plan,resolve);
-  const tracks=groupTracks(rows,resolve,name);
+  const tracks=listeningTracks(rows,programmes,corpora.quran.sections,resolve,name);
   // The first tab mixes the current portions of all active programmes.
-  return [...tracks,...matnTracks(corpora,programmes,plan)];
+  return [...tracks,...matnTracks(corpora,programmes,plan,false,true)];
 }
 function list(){
   activeList=selection();
@@ -58,9 +58,10 @@ function list(){
   return `<header><h1>Écoute</h1>${picker}</header>
     <div class="mix-filters">${[['quran','Mon programme'],['matn','Moutoun']].map(([key,label])=>`<button data-mix="tab" data-key="${key}" aria-pressed="${tab===key}">${label}</button>`).join('')}</div>
     <div class="mix-hero">
+      <i class="mix-sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></i>
       <span>${book?'LA COLLECTION':'TA PLAYLIST DU JOUR'}</span>
       <h2>${book?'Moutoun':'Pour toi'}</h2>
-      <div>${count?count+' piste'+(count>1?'s':'')+(activeList.every(quran)?' · '+plural(total):''):'Retrouve ici les textes de ton programme.'}</div>
+      <div>${count?count+' piste'+(count>1?'s':'')+(activeList.every(quran)?' · '+plural(total):''):'Aucun passage prévu pour le moment.'}</div>
       ${count?`<div class="mix-tools"><button data-mix="all">${glyph('play')}Tout écouter</button>
       ${!book?control('save','Télécharger cette sélection','save'):''}</div>`:''}
     </div>
@@ -85,12 +86,18 @@ function highlight(){
   host.querySelectorAll('[data-mix=start]').forEach(b=>{
     const t=activeList[+b.dataset.i],on=!!t&&track()?.key===t.key;
     b.classList.toggle('now',on);
-    b.querySelector('.mix-indicator').innerHTML=glyph(on?'wave':'play');
+    b.classList.toggle('pulsing',on&&player.phase==='playing');
+    const indicator=b.querySelector('.mix-indicator');
+    if(indicator.dataset.active!==String(on)){
+      indicator.dataset.active=String(on);
+      indicator.innerHTML=on?'<i class="mix-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></i>':glyph('play');
+    }
   });
   host.querySelectorAll('.mix-verses .now').forEach(b=>b.classList.remove('now'));
   if(track()){
     const row=activeList.findIndex(t=>t.key===track().key);
-    host.querySelector(`[data-row="${row}"][data-i="${player.index}"]`)?.classList.add('now');
+    const index=activeList[row]?.units.findIndex(u=>u.id===track().units[player.index]?.id);
+    host.querySelector(`[data-row="${row}"][data-i="${index}"]`)?.classList.add('now');
   }
 }
 const scrub=()=>'<div class="mix-seek"><time></time><input type="range" aria-label="Position dans la piste" min="0" max="10000"><time></time></div>';
@@ -140,6 +147,7 @@ function renderPlayer(force=false){
       bar=document.createElement('section');bar.className='mix-player';bar.setAttribute('aria-label','Lecteur audio');
       host.append(bar);host.classList.add('has-player');
     }
+    bar.classList.toggle('pulsing',player.phase==='playing');
     const same=bar.dataset.key===t.key;
     if(!same){
       bar.dataset.key=t.key;
@@ -182,6 +190,7 @@ function renderFull(t,status){
       if(lines.isConnected)centerLine(lines,true);
     });
   }
+  d.classList.toggle('pulsing',player.phase==='playing');
   d.querySelector('.deck-meta span').textContent=status;
   d.querySelector('.transport').innerHTML=controls();
 }
@@ -220,13 +229,14 @@ function downloadState(){
   const b=host.querySelector('[data-mix=save]');
   if(!b)return;
   b.disabled=!!download?.busy;
-  const matches=download?.voice===voice;
+  const matches=download?.voice===voice && download.selection===selectionKey();
   b.innerHTML=glyph(matches&&download.done?'check':'save');
   host.querySelector('.mix-status').textContent=matches||download?.busy?download.message:'';
 }
+const selectionKey=()=>activeList.map(t=>t.key+'@'+ranges(t.units)).join('|');
 async function cache(){
   if(download?.busy)return;
-  const state=download={voice,busy:true,message:'Préparation…'};
+  const state=download={voice,selection:selectionKey(),busy:true,message:'Préparation…'};
   downloadState();
   try{
     for(const t of activeList){
@@ -242,9 +252,18 @@ function handle(event){
   const b=event.target.closest('[data-mix]');
   if(!b)return;
   const i=Number(b.dataset.i);
+  const word=event.target.closest('.mix-ayat [data-position]');
+  if(word && playWord && b.dataset.mix==='line'){
+    if(playing())player.toggle();
+    return playWord(track().units[i].id,Number(word.dataset.position));
+  }
+  stopWord?.();
   switch(b.dataset.mix){
     case 'tab':
-      tab=b.dataset.key;host.querySelector('#mix').innerHTML=list();wireList();break;
+      tab=b.dataset.key;host.querySelector('#mix').innerHTML=list();wireList();
+      if(!document.documentElement.hasAttribute('data-calm'))host.querySelectorAll('.mix-group').forEach((row,n)=>{
+        if(n<7)row.animate?.([{translate:'0 12px',opacity:.2},{translate:'0 0',opacity:1}],{duration:320,delay:n*38,fill:'backwards'});
+      });break;
     case 'expand':{
       const panel=document.getElementById(b.getAttribute('aria-controls'));
       panel.hidden=!panel.hidden;b.setAttribute('aria-expanded',String(!panel.hidden));break;
@@ -278,7 +297,9 @@ function wireList(){
   };
   highlight();downloadState();
 }
-export function mountMix(root,audio){
+let playWord,stopWord;
+export function mountMix(root,audio,pronounce,cancel){
+  playWord=pronounce;stopWord=cancel;
   host=root;api=audio;
   player??=new MixAudio(()=>renderPlayer(),()=>{if(cursor+1<queue.length)start(queue,cursor+1)});
   wireList();

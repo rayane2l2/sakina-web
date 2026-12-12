@@ -1,5 +1,5 @@
 import { wordKey } from "../domain/page-core.js";
-import { wordHidden, wordBand } from "../domain/word-display.js";
+import { wordHidden, wordBand, printedHit } from "../domain/word-display.js";
 import { learningWordState } from "../js/mushaf-learning.js";
 let enginePromise,
   revision = 0,
@@ -44,25 +44,45 @@ async function loadPage(n) {
   }
   return page;
 }
-export async function mountMushaf({units,hidden=false,fullPage=false,pageNumbers,onVerse,statuses=[],revealedAyahs=[],revealRecognized=false,learning=null,playing=null,playingWord=null,initialPage=null,scrollTop=null,onPage=null,selection=false,highlightVerse=false}) {
+export async function mountMushaf({units,hidden=false,fullPage=false,pageNumbers,onVerse,onWord,statuses=[],revealedAyahs=[],revealRecognized=false,learning=null,playing=null,playingWord=null,initialPage=null,scrollTop=null,onPage=null,selection=false,highlightVerse=false}) {
  const host=document.querySelector('#printed-mushaf');if(!host)return;
  current?.observer?.disconnect();current?.pageObserver?.disconnect();const token=++revision;
  const config=current={units,hidden,fullPage,onVerse,statuses,revealedAyahs,revealRecognized,learning,playing,playingWord,highlightVerse,canvases:[]};
  host.classList.add('continuous-mushaf');host.replaceChildren();const stage=host.closest('#reader-stage');config.stage=stage;
  const keys=new Set(),ayahs=new Set(units.map(u=>u.id));units.forEach(u=>u.wordRefs?.forEach(w=>keys.add(wordKey(w))));
  for(const n of pageNumbers){const paper=document.createElement('section');paper.className='printed-page';paper.dataset.page=n;paper.innerHTML=`<div class="printed-caption">Page ${n}</div><div class="page-placeholder">Ouverture de la page…</div>`;host.append(paper);}
- if(scrollTop!=null)stage.scrollTop=scrollTop;else if(initialPage){const paper=host.querySelector(`[data-page="${initialPage}"]`);if(paper)stage.scrollTop=paper.offsetTop-host.offsetTop;}
+ if(scrollTop!=null)stage.scrollTop=scrollTop;else if(initialPage){const paper=host.querySelector(`[data-page="${initialPage}"]`);if(paper)stage.scrollTop+=paper.getBoundingClientRect().top-stage.getBoundingClientRect().top-stage.clientTop;}
  const mountPage=async paper=>{if(paper.dataset.loading||paper.querySelector('canvas'))return;paper.dataset.loading='true';try{const page=await getPage(Number(paper.dataset.page));if(token!==revision||!paper.isConnected||paper.dataset.visible!=='true')return;
  const chosen=learning&&!selection?page.words:page.words.filter(w=>keys.has(`${w.surah}:${w.ayah}:${w.word}`)||(!keys.size&&ayahs.has(`${w.surah}:${w.ayah}`)));
  const from=0,to=page.height,canvas=document.createElement('canvas');canvas.className='page-canvas';canvas.setAttribute('role','img');canvas.setAttribute('aria-label',`Mushaf, page ${page.page}`);canvas.dataset.page=page.page;canvas.dataset.pageWordCount=page.words.length;canvas.style.aspectRatio=`${page.width} / ${page.height}`;
  const width=Math.max(1,host.clientWidth-4),dpr=Math.min(devicePixelRatio||1,2),scale=width/page.width;canvas.width=Math.round(width*dpr);canvas.height=Math.round(page.height*scale*dpr);paper.querySelector('.page-placeholder')?.remove();paper.append(canvas);
  const allowedSurahs=new Set(units.flatMap(u=>(u.wordRefs||[]).map(w=>w.s))),allowedAyahs=new Set(units.flatMap(u=>(u.wordRefs||[]).map(w=>`${w.s}:${w.a}`))),excludedDecorations=new Set();for(const d of page.decorations)if(d.surah&&(!allowedSurahs.has(d.surah)||(d.ayah&&!allowedAyahs.has(`${d.surah}:${d.ayah}`))))for(let i=d.firstPath;i<d.firstPath+d.nPaths;i++)excludedDecorations.add(i);
  const entry={page,canvas,chosen,from,to,excludedDecorations,keys:new Set(chosen.map(w=>w.index)),dpr,scale,paths:page.buildPaths()};config.canvases.push(entry);
- if(!learning||selection)canvas.addEventListener('click',e=>{const rect=canvas.getBoundingClientRect(),x=(e.clientX-rect.left)*page.width/rect.width,y=(e.clientY-rect.top)*page.height/rect.height;const w=chosen.find(w=>{const b=wordBand(page,w);return x>=b.x-2&&x<=b.x+b.width+2&&y>=b.y&&y<=b.y+b.height;});if(w)onVerse(`${w.surah}:${w.ayah}`);});redrawMushaf();
+ canvas.addEventListener('click',e=>{
+   if(token!==revision || !canvas.isConnected)return;
+   const rect=canvas.getBoundingClientRect();
+   const hit=printedHit(page,chosen,(e.clientX-rect.left)*page.width/rect.width,(e.clientY-rect.top)*page.height/rect.height);
+   if(!hit)return;
+   if(hit.position && onWord && (!selection || host.closest('#reader-stage')?.querySelector('#preview-words:checked'))){
+     onWord(hit.id,hit.position);
+   }else if(selection || !learning)onVerse?.(hit.id);
+ });redrawMushaf();
  if(config.focus?.page===page.page) centerMushafVerse(config.focus.id, page.page, config.focus.position);
  }catch(e){if(token===revision&&paper.isConnected){paper.querySelector('.page-placeholder').innerHTML='<button type="button" class="btn secondary">Réessayer</button>';paper.querySelector('button').onclick=()=>{delete paper.dataset.loading;void mountPage(paper);};console.error(e);}}finally{delete paper.dataset.loading;}};
  const observer=new IntersectionObserver(entries=>{for(const entry of entries){const paper=entry.target;if(entry.isIntersecting){paper.dataset.visible='true';void mountPage(paper);}else{paper.dataset.visible='false';const canvas=paper.querySelector('canvas');if(canvas){config.canvases=config.canvases.filter(e=>e.canvas!==canvas);canvas.remove();paper.insertAdjacentHTML('beforeend','<div class="page-placeholder">Ouverture de la page…</div>');}}}},{root:stage,rootMargin:'650px 0px'});config.observer=observer;
- const pageObserver=new IntersectionObserver(entries=>{const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio);if(visible.length&&token===revision)onPage?.(Number(visible[0].target.dataset.page));},{root:stage,threshold:[.25,.5,.75]});config.pageObserver=pageObserver;
+ const pageObserver=new IntersectionObserver(()=>{
+   if(token!==revision || !stage.isConnected || !onPage)return;
+   const frame=stage.getBoundingClientRect();
+   // A threshold callback only includes changed pages, not the most visible one.
+   const visible=[...host.querySelectorAll('.printed-page[data-visible="true"]')].map(paper=>{
+     const rect=paper.getBoundingClientRect();
+     return {n:Number(paper.dataset.page),height:Math.min(frame.bottom,rect.bottom)-Math.max(frame.top,rect.top)};
+   }).sort((a,b)=>b.height-a.height)[0];
+   if(visible?.height>0 && visible.n!==config.visiblePage){
+     config.visiblePage=visible.n;
+     onPage(visible.n);
+   }
+ },{root:stage,threshold:[.25,.5,.75]});config.pageObserver=pageObserver;
  host.querySelectorAll('.printed-page').forEach(p=>{observer.observe(p);pageObserver.observe(p);});
 }
 
@@ -223,12 +243,13 @@ function drawLearning(entry, c, paths, palette) {
     bands = new Map(),
     counts = { known: 0, future: 0, active: 0, hidden: 0 };
   for (const word of page.words) {
-    const state = learningWordState(
+    let state = learningWordState(
       word,
       current.learning,
       current.hidden,
       current.revealedAyahs,
     );
+    if (state!=="hidden" && current.preview===word.surah+":"+word.ayah+":"+word.word) state="active";
     states.set(word.index, state);
     counts[state]++;
     if (state === "active") {
@@ -300,6 +321,11 @@ export function updateMushaf(statuses, hidden, revealedAyahs, revealRecognized) 
   }
 }
 
+export function previewPrintedWord(key){
+ if (!current) return;
+ current.preview=key;
+ redrawMushaf();
+}
 export function updateMushafPlayback(playing, word = null) {
   if (
     current &&
